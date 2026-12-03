@@ -1,5 +1,5 @@
-"""Gaia DR3: the resolver's lookups, the DR3 core source (the comparison column) and the
-DR3 variability source, via the ESA TAP service."""
+"""Gaia DR3: the resolver's lookups and the DR3 core source (the comparison column), via the
+ESA TAP service. Helpers shared with the DR4 sources live here too."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 
 import requests
 
-from star_report.sources.base import Source, SourceContext, parallel_map, tap_rows
+from star_report.sources.base import Source, SourceContext, tap_rows
 
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
 
@@ -151,69 +151,3 @@ def _all_ok(outcomes: list[tuple[str, Any]]) -> list[Any]:
             if status == wanted:
                 raise value
     return [value for _, value in outcomes]
-
-
-# in_vari_<flag> -> (table, period column, True when the column is a frequency in 1/d)
-_VARI_PERIODS = {
-    "eclipsing_binary": ("vari_eclipsing_binary", "frequency", True),
-    "long_period_variable": ("vari_long_period_variable", "frequency", True),
-    "short_timescale": ("vari_short_timescale", "frequency", True),
-    "ms_oscillator": ("vari_ms_oscillator", "frequency1", True),
-    "rotation_modulation": ("vari_rotation_modulation", "best_rotation_period", False),
-    "rrlyrae": ("vari_rrlyrae", "pf", False),
-    "cepheid": ("vari_cepheid", "pf", False),
-    "planetary_transit": ("vari_planetary_transit", "transit_period", False),
-    "compact_companion": ("vari_compact_companion", "period", False),
-}
-
-
-class GaiaVari(Source):
-    name = "gaia_vari"
-    group = "gaia"
-    service = "Gaia DR3 (ESA TAP)"
-    catalog_version = "Gaia DR3"
-    needs = ("gaia_dr3_id",)
-
-    def query(self, ctx: SourceContext) -> dict:
-        return {"source_id": ctx.identity.gaia_dr3_id}
-
-    def fetch(self, ctx: SourceContext) -> Any:
-        sid = _safe_id(ctx.identity.gaia_dr3_id)
-        if sid is None:
-            return {"summary": None}
-        rows = tap_rows(TAP_URL, f"SELECT * FROM gaiadr3.vari_summary WHERE source_id = {sid}",
-                        ctx.session)
-        if not rows:
-            return {"summary": None}
-        summary = {k: v for k, v in rows[0].items() if k.startswith("in_vari_")}
-        summary["source_id"] = _id(rows[0].get("source_id"))
-        classifier_adql = ("SELECT classifier_name, best_class_name, best_class_score "
-                           f"FROM gaiadr3.vari_classifier_result WHERE source_id = {sid}")
-        flags = [f for f in _VARI_PERIODS if summary.get(f"in_vari_{f}") is True]
-        period_adql = {f: f"SELECT {_VARI_PERIODS[f][1]} FROM gaiadr3.{_VARI_PERIODS[f][0]} "
-                          f"WHERE source_id = {sid}" for f in flags}
-        # Independent queries run concurrently in daemon threads.
-        rows = _all_ok(parallel_map(lambda adql: tap_rows(TAP_URL, adql, ctx.session),
-                                    [classifier_adql, *period_adql.values()],
-                                    self.timeout_s(ctx.config), name="gaia_vari"))
-        return {"summary": summary, "classifier": rows[0],
-                "periods": dict(zip(period_adql, rows[1:], strict=True))}
-
-    def parse(self, raw: Any, ctx: SourceContext) -> dict:
-        if not isinstance(raw, dict) or not isinstance(raw.get("summary"), dict):
-            return {}
-        classes = []
-        for r in _dicts(raw.get("classifier")):
-            name = r.get("best_class_name")
-            if isinstance(name, str):
-                classes.append({"classifier": r.get("classifier_name"), "class": name,
-                                "score": _num(r.get("best_class_score"))})
-        periods = []
-        by_flag = raw.get("periods")
-        for flag, (_, col, is_freq) in _VARI_PERIODS.items():
-            for r in _dicts(by_flag.get(flag)) if isinstance(by_flag, dict) else []:
-                v = _num(r.get(col))
-                if v is None or (is_freq and v <= 0):
-                    continue
-                periods.append({"type": flag, "period_d": 1 / v if is_freq else v})
-        return {"classes": classes, "periods": periods}

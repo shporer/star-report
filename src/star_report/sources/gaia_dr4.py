@@ -284,3 +284,140 @@ class GaiaNss(Source):
                             "type": _text(r.get("solution_type")) if typed else None,
                             **{key: _CONVERT[vk](r.get(col)) for key, (col, vk) in cols.items()}})
         return out or None
+
+
+# ---- gaia_vari: variability classes, periods, flares and G-band statistics ----
+
+# in_vari_<flag> -> (DR4 table, period column, True when the column is a frequency in 1/d).
+# vari_ms_oscillator is gone in DR4; the long-period variables' frequency is model_phot_frequency.
+_VARI_PERIODS = {
+    "eclipsing_binary": ("vari_eclipsing_binary", "frequency", True),
+    "long_period_variable": ("vari_long_period_variable", "model_phot_frequency", True),
+    "short_timescale": ("vari_short_timescale", "frequency", True),
+    "rotation_modulation": ("vari_rotation_modulation", "best_rotation_period", False),
+    "rrlyrae": ("vari_rrlyrae", "pf", False),
+    "cepheid": ("vari_cepheid", "pf", False),
+    "planetary_transit": ("vari_planetary_transit", "transit_period", False),
+    "compact_companion": ("vari_compact_companion", "period", False),
+}
+# parsed key -> vari_summary column; the G-band field-of-view statistics (mag, days)
+_G_STATS = {"n": "num_selected_g_fov", "std_mag": "std_dev_mag_g_fov",
+            "range_mag": "range_mag_g_fov", "span_d": "time_duration_g_fov"}
+_SUMMARY_COLS = ["source_id", "in_vari_classifier_result", "in_vari_flaring_star",
+                 *(f"in_vari_{f}" for f in _VARI_PERIODS), *_G_STATS.values()]
+
+
+def _count(value: Any) -> int | None:
+    number = _num(value)
+    return int(number) if number is not None and number.is_integer() else None
+
+
+class GaiaVari(Source):
+    name = "gaia_vari"
+    group = "gaia"
+    service = "Gaia DR4 (ESA TAP)"
+    catalog_version = "Gaia DR4"
+    needs = ("gaia_dr4_id",)
+
+    def query(self, ctx: SourceContext) -> dict:
+        return {"release": "dr4", "source_id": ctx.identity.gaia_dr4_id}
+
+    def fetch(self, ctx: SourceContext) -> Any:
+        sid = _safe_id(ctx.identity.gaia_dr4_id)
+        if sid is None:
+            return {"summary": None}
+        rows = tap_rows(TAP_URL, f"SELECT {', '.join(_SUMMARY_COLS)} FROM gaiadr4.vari_summary "
+                                 f"WHERE source_id = {sid}", ctx.session)
+        if not rows:
+            return {"summary": None}
+        summary = {k: v for k, v in rows[0].items() if k != "source_id"}
+        summary["source_id"] = _text_id(rows[0].get("source_id"))
+        queries = {"classifier": (
+            "SELECT classifier_name, classifier_best_class_name, classifier_best_class_prob "
+            f"FROM gaiadr4.vari_classifier_result WHERE source_id = {sid}")}
+        flags = [f for f in _VARI_PERIODS if summary.get(f"in_vari_{f}") is True]
+        for f in flags:
+            table, col, _ = _VARI_PERIODS[f]
+            queries[f] = f"SELECT {col} FROM gaiadr4.{table} WHERE source_id = {sid}"
+        if summary.get("in_vari_flaring_star") is True:
+            queries["flares"] = ("SELECT num_flares FROM gaiadr4.vari_flaring_star "
+                                 f"WHERE source_id = {sid}")
+        # Independent queries run concurrently in daemon threads; nothing partial is cached.
+        got = dict(zip(queries, _all_ok(parallel_map(
+            lambda adql: tap_rows(TAP_URL, adql, ctx.session), list(queries.values()),
+            self.timeout_s(ctx.config), name="gaia_vari")), strict=True))
+        return {"summary": summary, "classifier": got["classifier"],
+                "periods": {f: got[f] for f in flags}, "flares": got.get("flares", [])}
+
+    def parse(self, raw: Any, ctx: SourceContext) -> dict:
+        if not isinstance(raw, dict) or not isinstance(raw.get("summary"), dict):
+            return {}
+        summary = raw["summary"]
+        classes = []
+        for r in _dicts(raw.get("classifier")):
+            name = _text(r.get("classifier_best_class_name"))
+            if name:
+                classes.append({"classifier": _text(r.get("classifier_name")), "class": name,
+                                "score": _num(r.get("classifier_best_class_prob"))})
+        periods = []
+        by_flag = raw.get("periods")
+        for flag, (_, col, is_freq) in _VARI_PERIODS.items():
+            for r in _dicts(by_flag.get(flag)) if isinstance(by_flag, dict) else []:
+                v = _num(r.get(col))
+                if v is None or v <= 0:
+                    continue
+                periods.append({"type": flag, "period_d": 1 / v if is_freq else v})
+        flares = next((n for r in _dicts(raw.get("flares"))
+                       if (n := _count(r.get("num_flares"))) is not None), None)
+        g_stats = {key: _num(summary.get(col)) for key, col in _G_STATS.items()}
+        g_stats["n"] = _count(summary.get(_G_STATS["n"]))
+        return {"classes": classes, "periods": periods, "flares": flares,
+                "g_stats": g_stats if any(v is not None for v in g_stats.values()) else None}
+
+
+# ---- gaia_epoch_stats: RV scatter and the scan-direction tests ----
+
+_RV_STATS = {"n": "num_selected_rv", "std_kms": "std_dev_rv", "ratio": "std_dev_over_rms_err_rv",
+             "range_kms": "range_rv", "span_d": "time_duration_rv", "outlier": "outlier_median_rv"}
+# phot_g_freq_fap and astro_circ_freq_fap are log10 false-alarm probabilities
+_SCAN = {"g_freq": "phot_g_freq", "g_log_fap": "phot_g_freq_fap", "g_sde": "phot_g_freq_sde",
+         "g_sig": "phot_g_scanangle_sig24", "astro_freq": "astro_circ_freq",
+         "astro_log_fap": "astro_circ_freq_fap", "astro_sig": "astro_scanangle_sig35"}
+_EPOCH_TABLES = {"rv": ("vari_rad_vel_statistics", _RV_STATS),
+                 "spurious": ("spurious_signal", _SCAN)}
+
+
+class GaiaEpochStats(Source):
+    """Statistics of the DR4 epoch data: RV scatter, and signals that follow the scan direction."""
+    name = "gaia_epoch_stats"
+    group = "gaia"
+    service = "Gaia DR4 (ESA TAP)"
+    catalog_version = "Gaia DR4"
+    needs = ("gaia_dr4_id",)
+
+    def query(self, ctx: SourceContext) -> dict:
+        return {"release": "dr4", "source_id": ctx.identity.gaia_dr4_id,
+                "tables": [table for table, _ in _EPOCH_TABLES.values()]}
+
+    def fetch(self, ctx: SourceContext) -> Any:
+        sid = _safe_id(ctx.identity.gaia_dr4_id)
+        if sid is None:
+            return {key: [] for key in _EPOCH_TABLES}
+        adql = [f"SELECT source_id, {', '.join(cols.values())} FROM gaiadr4.{table} "
+                f"WHERE source_id = {sid}" for table, cols in _EPOCH_TABLES.values()]
+        # Both tables are queried concurrently in daemon threads; nothing partial is cached.
+        rows = _all_ok(parallel_map(lambda q: tap_rows(TAP_URL, q, ctx.session), adql,
+                                    self.timeout_s(ctx.config), name="gaia_epoch_stats"))
+        return dict(zip(_EPOCH_TABLES, rows, strict=True))
+
+    def parse(self, raw: Any, ctx: SourceContext) -> dict | None:
+        if not isinstance(raw, dict):
+            return None
+        out = {}
+        for key, out_key in (("rv", "rv"), ("spurious", "scan")):
+            _, cols = _EPOCH_TABLES[key]
+            row = next(iter(_dicts(raw.get(key))), None)
+            out[out_key] = None if row is None else {k: _num(row.get(c)) for k, c in cols.items()}
+        if out["rv"] is not None:
+            out["rv"]["n"] = _count(raw["rv"][0].get("num_selected_rv"))
+        return out if out["rv"] is not None or out["scan"] is not None else None

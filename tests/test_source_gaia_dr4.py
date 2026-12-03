@@ -4,7 +4,8 @@ import pytest
 from conftest import load_fixture
 
 from star_report.sources import gaia_dr4
-from star_report.sources.gaia_dr4 import GaiaCore, GaiaNeighbors, GaiaNss
+from star_report.sources.gaia_dr4 import (
+    GaiaCore, GaiaEpochStats, GaiaNeighbors, GaiaNss, GaiaVari)
 
 
 def test_dr4_from_dr3_query_and_rows(monkeypatch):
@@ -107,3 +108,64 @@ def test_neighbors_malformed(ctx):
     rows = GaiaNeighbors().parse([{"source_id": "x", "phot_g_mean_mag": "bright"}, None], ctx)
     assert rows == [{"source_id": None, "ra": None, "dec": None, "G": None, "bp_rp": None,
                      "dist_arcsec": None, "delta_g": None}]
+
+
+# ---- gaia_vari and gaia_epoch_stats (DR4) ----
+
+
+def test_vari_dr4_rotation(ctx_for):
+    d = GaiaVari().parse(load_fixture("gaia_vari", "TIC_133788692"), ctx_for("TIC_133788692"))
+    assert any(p["type"] == "rotation_modulation" and 1.17 < p["period_d"] < 1.23
+               for p in d["periods"])
+
+
+def test_vari_dr4_column_maps(ctx):
+    raw = {"summary": {"source_id": 1, "in_vari_eclipsing_binary": True,
+                       "in_vari_long_period_variable": True, "in_vari_flaring_star": True,
+                       "num_selected_g_fov": 120, "std_dev_mag_g_fov": 0.02,
+                       "range_mag_g_fov": 0.1, "time_duration_g_fov": 3800.0},
+           "classifier": [{"classifier_name": "c", "classifier_best_class_name": "ECL",
+                           "classifier_best_class_prob": 0.9996}],
+           "periods": {"eclipsing_binary": [{"frequency": 2.0}],
+                       "long_period_variable": [{"model_phot_frequency": 0.01}],
+                       "short_timescale": [{"frequency": 0}, {"frequency": "x"}]},
+           "flares": [{"num_flares": 3}]}
+    d = GaiaVari().parse(raw, ctx)
+    assert d["classes"] == [{"classifier": "c", "class": "ECL", "score": 0.9996}]
+    assert {(p["type"], round(p["period_d"], 6)) for p in d["periods"]} == {
+        ("eclipsing_binary", 0.5), ("long_period_variable", 100.0)}
+    assert d["flares"] == 3
+    assert d["g_stats"] == {"n": 120, "std_mag": 0.02, "range_mag": 0.1, "span_d": 3800.0}
+
+
+def test_epoch_stats_pair_star(ctx_for):
+    d = GaiaEpochStats().parse(load_fixture("gaia_epoch_stats", "TIC_415768242"),
+                               ctx_for("TIC_415768242"))
+    assert d["rv"]["n"] == 16 and 4.4 < d["rv"]["ratio"] < 4.5
+    assert d["scan"]["g_sig"] > 20 and d["scan"]["astro_sig"] > 15
+
+
+def test_epoch_stats_malformed(ctx):
+    assert GaiaEpochStats().parse({"rv": [], "spurious": []}, ctx) is None
+    assert GaiaEpochStats().parse("junk", ctx) is None
+    d = GaiaEpochStats().parse({"rv": [{"num_selected_rv": "x"}], "spurious": None}, ctx)
+    assert d["rv"]["n"] is None and d["scan"] is None
+
+
+def test_epoch_stats_caches_nothing_partial(ctx, monkeypatch):
+    def fake(url, adql, session):
+        if "spurious_signal" in adql:
+            raise RuntimeError("HTTP 503")
+        return [{"source_id": 1, "num_selected_rv": 12}]
+    monkeypatch.setattr(gaia_dr4, "tap_rows", fake)
+    with pytest.raises(RuntimeError, match="HTTP 503"):
+        GaiaEpochStats().fetch(ctx)
+
+
+def test_epoch_stats_query_and_malformed_id(ctx, monkeypatch):
+    calls = []
+    monkeypatch.setattr(gaia_dr4, "tap_rows", lambda url, adql, s: calls.append(adql) or [])
+    q = GaiaEpochStats().query(ctx)
+    assert q["release"] == "dr4" and q["source_id"] == ctx.identity.gaia_dr4_id
+    ctx.identity = ctx.identity.model_copy(update={"gaia_dr4_id": "1 OR 1=1"})
+    assert GaiaEpochStats().fetch(ctx) == {"rv": [], "spurious": []} and calls == []

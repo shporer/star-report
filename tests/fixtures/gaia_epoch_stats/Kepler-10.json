@@ -1,0 +1,25 @@
+{
+ "rv": [
+  {
+   "num_selected_rv": 31,
+   "outlier_median_rv": 1.2960796356201172,
+   "range_rv": 3.0760035514831543,
+   "source_id": 2132155017099178624,
+   "std_dev_over_rms_err_rv": 0.580630362033844,
+   "std_dev_rv": 0.7230784893035889,
+   "time_duration_rv": 1889.8514404296875
+  }
+ ],
+ "spurious": [
+  {
+   "astro_circ_freq": 0.05300836265087128,
+   "astro_circ_freq_fap": -0.4444545805454254,
+   "astro_scanangle_sig35": 2.875217914581299,
+   "phot_g_freq": 12.470914840698242,
+   "phot_g_freq_fap": 0.0,
+   "phot_g_freq_sde": 8.455814361572266,
+   "phot_g_scanangle_sig24": null,
+   "source_id": 2132155017099178624
+  }
+ ]
+}
