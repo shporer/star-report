@@ -177,6 +177,8 @@ class FakeLookup:
 
     simbad_objects: list[dict] = field(default_factory=list)  # matched by main_id or any of ids
     gaia_rows: dict[str, dict] = field(default_factory=dict)  # Gaia DR3 ID -> row
+    gaia_dr4_rows: dict[str, dict] = field(default_factory=dict)  # Gaia DR4 ID -> row
+    dr4_neighbourhood: list[dict] = field(default_factory=list)  # gaiadr4.dr3_neighbourhood rows
     dr2_to_dr3: dict[str, str] = field(default_factory=dict)
     tic_rows: dict[int, dict] = field(default_factory=dict)  # TIC ID -> row
     tois: dict[str, int] = field(default_factory=dict)  # TOI number -> host TIC ID
@@ -209,6 +211,22 @@ class FakeLookup:
         self._enter("gaia_cone")
         return _cone(self.gaia_rows.values(), ra, dec, radius_arcsec, "dist_arcsec")
 
+    def gaia_dr4_by_id(self, dr4_id):
+        self._enter("gaia_dr4_by_id")
+        return self.gaia_dr4_rows.get(dr4_id)
+
+    def gaia_dr4_from_dr3(self, dr3_id):
+        self._enter("gaia_dr4_from_dr3")
+        return [r for r in self.dr4_neighbourhood if r["dr3_source_id"] == dr3_id]
+
+    def gaia_dr3_from_dr4(self, dr4_id):
+        self._enter("gaia_dr3_from_dr4")
+        return [r for r in self.dr4_neighbourhood if r["source_id"] == dr4_id]
+
+    def gaia_dr4_cone(self, ra, dec, radius_arcsec):
+        self._enter("gaia_dr4_cone")
+        return _cone(self.gaia_dr4_rows.values(), ra, dec, radius_arcsec, "dist_arcsec")
+
     def tic_by_id(self, tic):
         self._enter("tic_by_id")
         return self.tic_rows.get(tic)
@@ -237,6 +255,16 @@ def gaia_row(source_id, ra=RA, dec=DEC, g=10.0, **extra):
     return {"source_id": source_id, "ra": ra, "dec": dec, "ref_epoch": 2016.0, "parallax": 10.0,
             "pmra": 0.0, "pmdec": 0.0, "radial_velocity": None, "phot_g_mean_mag": g,
             "bp_rp": 0.8, **extra}
+
+
+def gaia_dr4_row(source_id, ra=RA, dec=DEC, g=10.0, **extra):
+    return gaia_row(source_id, ra, dec, g, **{"ref_epoch": 2017.5, **extra})
+
+
+def dr4_nb(dr4_id, dr3_id, mas, dmag, probable):
+    """A gaiadr4.dr3_neighbourhood row (angular_distance in mas)."""
+    return {"source_id": dr4_id, "dr3_source_id": dr3_id, "angular_distance": mas,
+            "magnitude_difference": dmag, "probable_match": probable}
 
 
 def tic_row(tic_id, ra=RA, dec=DEC, **extra):
