@@ -1,4 +1,4 @@
-"""Color-magnitude diagram: a Gaia DR3 background sample with the target marked.
+"""Color-magnitude diagram: a Gaia DR4 background sample with the target marked.
 
 The background ships with the package (data/cmd_background.csv.gz), so the CMD needs no network.
 scripts/make_cmd_background.py rebuilds that file from the Gaia archive with BACKGROUND_ADQL.
@@ -23,7 +23,7 @@ from star_report.sources.base import records
 
 BACKGROUND_ADQL = (
     "SELECT TOP {n} bp_rp, phot_g_mean_mag + 5*LOG10(parallax) - 10 AS abs_g "
-    "FROM gaiadr3.gaia_source WHERE parallax > 10 AND parallax_over_error > 10 "
+    "FROM gaiadr4.gaia_source WHERE parallax > 10 AND parallax_over_error > 10 "
     "AND ruwe < 1.4 AND phot_bp_mean_flux_over_error > 20 "
     "AND phot_rp_mean_flux_over_error > 20 ORDER BY random_index"
 )
@@ -36,7 +36,7 @@ def _run_async(session, adql: str) -> list[dict]:
 
 
 def query_background(session, n: int) -> list[list[float]]:
-    """[BP-RP, M_G] for n Gaia DR3 stars within 100 pc, from the archive (BACKGROUND_ADQL)."""
+    """[BP-RP, M_G] for n Gaia DR4 stars within 100 pc, from the archive (BACKGROUND_ADQL)."""
     rows = _run_async(session, BACKGROUND_ADQL.format(n=int(n)))
     return [[r["bp_rp"], r["abs_g"]] for r in rows
             if r.get("bp_rp") is not None and r.get("abs_g") is not None]
@@ -72,8 +72,10 @@ def _num(value) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def target_point(results: dict[str, SourceResult]) -> tuple[float, float] | None:
-    res = results.get("gaia_core")
+def target_point(results: dict[str, SourceResult],
+                 source: str = "gaia_core") -> tuple[float, float] | None:
+    """(BP - RP, M_G) from a Gaia row: gaia_core (DR4) or gaia_core_dr3."""
+    res = results.get(source)
     data = res.data if res is not None and isinstance(res.data, dict) else None
     if data is None:
         return None
@@ -83,21 +85,24 @@ def target_point(results: dict[str, SourceResult]) -> tuple[float, float] | None
     return bp_rp, g + 5 * math.log10(plx) - 10
 
 
-def has_gaia_row(results: dict[str, SourceResult]) -> bool:
-    """The report holds the target's Gaia DR3 row. When it does, that row alone places the star."""
-    res = results.get("gaia_core")
+def has_gaia_row(results: dict[str, SourceResult], source: str = "gaia_core") -> bool:
+    """The report holds the target's Gaia row (gaia_core is DR4). A Gaia row, not the TIC, decides
+    where the star goes."""
+    res = results.get(source)
     return res is not None and res.status == "ok" and isinstance(res.data, dict)
 
 
 TIC_DR2_PARALLAX = "gaia2"  # the TIC's PARflag for a Gaia DR2 parallax
 TIC_LABEL = "Gaia DR2 values from TIC v8.2"
 TIC_NOTE = ("The target is placed from its TIC v8.2 values (Gaia DR2 G, BP and RP magnitudes and "
-            "parallax), because this report has no Gaia DR3 data for it. The background is Gaia "
-            "DR3; DR2 and DR3 magnitudes can differ by a few hundredths of a magnitude.")
+            "parallax), because this report has no Gaia DR4 or DR3 data for it. The background "
+            "is Gaia DR4; DR2 and DR4 magnitudes can differ by a few hundredths of a magnitude.")
+DR3_NOTE = ("The target is placed from its Gaia DR3 values, because this report has no Gaia DR4 "
+            "parallax for it. The background is Gaia DR4.")
 NO_PARALLAX_NOTE = "No Gaia parallax for the target; only the background is shown."
-NO_DATA_NOTE = ("No Gaia DR3 data for the target in this report, and no Gaia DR2 values in the "
-                "TIC to place it; only the background is shown.")
-NO_DATA_TITLE = "Target not placed: no Gaia DR3 or TIC values"
+NO_DATA_NOTE = ("No Gaia DR4 or DR3 data for the target in this report, and no Gaia DR2 values "
+                "in the TIC to place it; only the background is shown.")
+NO_DATA_TITLE = "Target not placed: no Gaia or TIC values"
 
 
 def tic_point(results: dict[str, SourceResult]) -> tuple[float, float] | None:
@@ -124,7 +129,7 @@ def plot_cmd(background: list[list[float]], target: tuple[float, float] | None,
         if background:
             ax.scatter([p[0] for p in background], [p[1] for p in background],
                        s=3, c="0.6", alpha=0.5, linewidths=0, rasterized=True,
-                       label="Gaia DR3 stars within 100 pc")
+                       label="Gaia DR4 stars within 100 pc")
         if target is not None and from_tic:
             ax.scatter([target[0]], [target[1]], marker="*", s=320, facecolors="none",
                        edgecolors="red", linewidths=1.6, zorder=5, label=f"{label} ({TIC_LABEL})")

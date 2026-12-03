@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from astropy.timeseries import LombScargle
 
+from star_report import derive
 from star_report.config import Config
 from star_report.models import StarIdentity
 from star_report.plots import qlp_time
@@ -401,6 +402,13 @@ def plot_fold(curves: list[SectorCurve], found: FoldResult, path: Path, bins: in
     return path
 
 
+def period_marks(report, cfg: Config) -> list[tuple[str, float]]:
+    """Periods marked on the periodogram and named in the fold note: known planets, TOIs, then
+    Gaia DR4's G-band and variability-class periods."""
+    return (exoplanet_archive.known_periods(report.results)
+            + derive.gaia_periods(report.results, cfg.flags))
+
+
 def plot_stage(report, path: Path, cfg: Config) -> tuple[Path | None, str | None]:
     timeout = float(cfg.plots.lightcurve_timeout_s)
     # Daemon thread: a stuck download must not hold the interpreter open at exit.
@@ -413,7 +421,7 @@ def plot_stage(report, path: Path, cfg: Config) -> tuple[Path | None, str | None
     curves, note = value
     if not curves:
         return None, note
-    marks = exoplanet_archive.known_periods(report.results)
+    marks = period_marks(report, cfg)
     lc_path = plot_lightcurves(curves, marks, cfg, path)
     found = detect_fold(curves, cfg)
     fold_path = (plot_fold(curves, found, path.with_name("fold.png"),
