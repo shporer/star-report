@@ -30,6 +30,10 @@ def gaia_dr3_label(identity: StarIdentity) -> str | None:
     return f"{label} (from SIMBAD, unconfirmed)" if identity.gaia_dr3_unconfirmed else label
 
 
+def gaia_dr4_label(identity: StarIdentity) -> str | None:
+    return f"Gaia DR4 {identity.gaia_dr4_id}" if identity.gaia_dr4_id else None
+
+
 def slugify(name: str) -> str:
     slug = re.sub(r"\s+", "_", name)
     slug = re.sub(r"[^A-Za-z0-9+._-]", "", slug)
@@ -39,7 +43,8 @@ def slugify(name: str) -> str:
 
 # (key, label, unit, decimals, gaia spec, tic (value, err), simbad key)
 # gaia spec: list of (kind, column, note) tried in order; kind "ap" uses
-# <column>_lower/_upper, "dist" uses r_lo_/r_hi_, "plain" has no error.
+# <column>_lower/_upper, "dist" uses r_lo_/r_hi_, "plain" has no error. The spec is Gaia DR3's;
+# Gaia DR4 uses the same one except where _DR4_SPEC differs (it has no Bailer-Jones distances).
 _ROWS: list[tuple[str, str, str, int, list[tuple[str, str, str | None]],
                   tuple[str, str | None] | None, str | None]] = [
     ("teff", "Teff", "K", 0,
@@ -62,6 +67,9 @@ _ROWS: list[tuple[str, str, str, int, list[tuple[str, str, str | None]],
     ("G", "G", "mag", 3, [("plain", "phot_g_mean_mag", None)], ("GAIAmag", None), None),
     ("Tmag", "T", "mag", 3, [], ("Tmag", "e_Tmag"), None),
 ]
+_DR4_SPEC: dict[str, list[tuple[str, str, str | None]]] = {
+    "distance": [("ap", "distance_gspphot", "GSP-Phot")],
+}
 
 
 def _num(value: Any) -> float | None:
@@ -121,14 +129,19 @@ def disagree(a: ParamCell, b: ParamCell, sigma: float, fraction: float,
 
 
 def parameter_rows(results: Mapping[str, SourceResult], cfg: ParametersConfig) -> list[ParamRow]:
+    """Cells "gaia" (Gaia DR4), "gaia_dr3", "tic" and "simbad"; every pair is compared."""
     gaia = _ok_data(results, "gaia_core")
+    gaia_dr3 = _ok_data(results, "gaia_core_dr3")
     tic = _ok_data(results, "tic")
     simbad = _ok_data(results, "simbad")
     rows: list[ParamRow] = []
     for key, label, unit, decimals, gspec, tspec, skey in _ROWS:
         cells: dict[str, ParamCell] = {}
-        if gaia is not None and gspec and (c := _gaia_cell(gaia, gspec)):
+        dr4_spec = _DR4_SPEC.get(key, gspec)
+        if gaia is not None and dr4_spec and (c := _gaia_cell(gaia, dr4_spec)):
             cells["gaia"] = c
+        if gaia_dr3 is not None and gspec and (c := _gaia_cell(gaia_dr3, gspec)):
+            cells["gaia_dr3"] = c
         if tic is not None and tspec and (c := _cell(tic, *tspec)):
             cells["tic"] = c
         if simbad is not None and skey and (c := _cell(simbad, skey, None)):
@@ -152,18 +165,90 @@ def flags(identity: StarIdentity, results: Mapping[str, SourceResult],
     out: list[str] = []
     gaia = _ok_data(results, "gaia_core") or {}
     tic = _ok_data(results, "tic") or {}
-    ruwe = _num(gaia.get("ruwe"))
-    if ruwe is not None and ruwe > cfg.ruwe_max:
-        out.append(f"RUWE {ruwe:.1f}: possible unresolved companion")
+    for release, data in (("DR4", gaia), ("DR3", _ok_data(results, "gaia_core_dr3") or {})):
+        ruwe = _num(data.get("ruwe"))
+        if ruwe is not None and ruwe > cfg.ruwe_max:
+            out.append(f"Gaia {release} RUWE {ruwe:.1f}: possible unresolved companion")
     contratio = _num(tic.get("contratio"))
     if contratio is not None and contratio > cfg.contamination_max:
         out.append(f"TIC contamination ratio {contratio:.2f}")
     if gaia.get("phot_variable_flag") == "VARIABLE":
-        out.append("Gaia DR3 flags the star as photometrically variable")
+        text = "Gaia DR4 flags the star as photometrically variable"
+        cls, score = gaia.get("phot_variable_best_class"), _num(gaia.get("phot_variable_score"))
+        if isinstance(cls, str) and cls.strip():
+            text += f" (best class {cls.strip()}" + (
+                f", score {_score_text(score)})" if score is not None else ")")
+        out.append(text)
     nss = _num(gaia.get("non_single_star"))
     if nss is not None and nss > 0:
-        out.append("Gaia DR3 non-single-star flag set")
+        out.append("Gaia DR4 non-single-star flag set")
+    out.extend(_epoch_flags(results, cfg))
     out.extend(_companion_flags(results))
+    return out
+
+
+def _score_text(score: float) -> str:
+    """Two decimals, or one significant figure below 0.01 (Kepler-10's 0.002 is not 0.00)."""
+    return f"{score:.2f}" if abs(score) >= 0.01 or score == 0 else f"{score:.1g}"
+
+
+def _epoch_stats(results: Mapping[str, SourceResult], key: str) -> Mapping[str, Any]:
+    value = (_ok_data(results, "gaia_epoch_stats") or {}).get(key)
+    return value if isinstance(value, Mapping) else {}
+
+
+def _scan_flagged(sig: float | None, cfg: FlagsConfig) -> bool:
+    return sig is not None and sig > cfg.gaia_scanangle_sig_max
+
+
+def _g_band_period(results: Mapping[str, SourceResult],
+                   cfg: FlagsConfig) -> tuple[float, float] | None:
+    """(period in days, false-alarm probability) of DR4's G-band periodogram peak when it is
+    significant and does not follow the scan direction; a missing scan test does not block it."""
+    scan = _epoch_stats(results, "scan")
+    freq, log_fap = _num(scan.get("g_freq")), _num(scan.get("g_log_fap"))
+    if freq is None or freq <= 0 or log_fap is None:
+        return None
+    fap = 10 ** log_fap
+    if fap >= cfg.gaia_period_fap_max or _scan_flagged(_num(scan.get("g_sig")), cfg):
+        return None
+    return 1 / freq, fap
+
+
+def _epoch_flags(results: Mapping[str, SourceResult], cfg: FlagsConfig) -> list[str]:
+    out: list[str] = []
+    rv = _epoch_stats(results, "rv")
+    ratio, n = _num(rv.get("ratio")), _num(rv.get("n"))
+    if (ratio is not None and n is not None and ratio >= cfg.gaia_rv_scatter_ratio_max
+            and n >= cfg.gaia_rv_min_epochs):
+        text = f"Gaia DR4 RV scatter {ratio:.1f}× the errors over {n:.0f} epochs"
+        std, rng = _num(rv.get("std_kms")), _num(rv.get("range_kms"))
+        extras = ([f"σ = {std:.1f} km/s"] if std is not None else []) + (
+            [f"range {rng:.0f} km/s"] if rng is not None else [])
+        out.append(text + (f" ({', '.join(extras)})" if extras else ""))
+    scan = _epoch_stats(results, "scan")
+    if _scan_flagged(sig := _num(scan.get("g_sig")), cfg):
+        out.append(f"Gaia DR4 G-band variation follows the scan direction (significance "
+                   f"{sig:.0f}): likely light from a close neighbor")
+    if _scan_flagged(sig := _num(scan.get("astro_sig")), cfg):
+        out.append(f"Gaia DR4 astrometric signal follows the scan direction (significance "
+                   f"{sig:.0f}): likely a close neighbor")
+    if (peak := _g_band_period(results, cfg)) is not None:
+        out.append(f"Gaia DR4 G-band period {peak[0]:.4f} d (FAP {peak[1]:.0e})")
+    return out
+
+
+def gaia_periods(results: Mapping[str, SourceResult], cfg: FlagsConfig) -> list[tuple[str, float]]:
+    """Gaia DR4's periods for the periodogram marks: the G-band peak when it passes the flag's
+    tests, then each variability-class period."""
+    out: list[tuple[str, float]] = []
+    if (peak := _g_band_period(results, cfg)) is not None:
+        out.append(("Gaia DR4 G", peak[0]))
+    vari = _ok_data(results, "gaia_vari") or {}
+    for per in _dict_rows(vari.get("periods")):
+        period = _num(per.get("period_d"))
+        if per.get("type") and period is not None and period > 0:
+            out.append((f"Gaia DR4 {per['type']}", period))
     return out
 
 
@@ -232,23 +317,22 @@ def _companion_flags(results: Mapping[str, SourceResult]) -> list[str]:
     if kois:
         out.append("KOIs: " + ", ".join(kois))
 
+    neighbors = {r.get("source_id"): r for r in _ok_rows(results, "gaia_neighbors")}
     for row in _ok_rows(results, "gaia_nss"):
-        kind, period = row.get("type"), _num(row.get("period_d"))
-        if not kind:
-            continue
-        if period is not None:
-            out.append(f"Gaia DR3 {kind} orbit, P = {period:.2f} d")
-        else:
-            out.append(f"Gaia DR3 {kind} solution")
+        if (text := _nss_flag(row, neighbors)) is not None:
+            out.append(text)
 
     vari = _ok_data(results, "gaia_vari") or {}
     for cls in _dict_rows(vari.get("classes")):
         if cls.get("class"):
-            out.append(f"Gaia DR3 variability class: {cls['class']}")
+            out.append(f"Gaia DR4 variability class: {cls['class']}")
     for per in _dict_rows(vari.get("periods")):
         period = _num(per.get("period_d"))
         if per.get("type") and period is not None:
-            out.append(f"Gaia DR3 {per['type']} period {period:.3f} d")
+            out.append(f"Gaia DR4 {per['type']} period {period:.3f} d")
+    flares = _num(vari.get("flares"))
+    if flares is not None and flares > 0:
+        out.append(f"Gaia DR4 flaring star: {flares:.0f} flare{'s' if flares != 1 else ''}")
 
     for row in _ok_rows(results, "vsx"):
         if not row.get("name") or not row.get("type"):
@@ -294,6 +378,41 @@ def _companion_flags(results: Mapping[str, SourceResult]) -> list[str]:
     return out
 
 
+def _nss_flag(row: Mapping[str, Any], neighbors: Mapping[Any, Mapping[str, Any]]) -> str | None:
+    """The flag for one gaia_nss row; masses (shown in the report) give none."""
+    kind, sol, period = row.get("kind"), row.get("type"), _num(row.get("period_d"))
+    if kind == "resolved_pair":
+        text = "Gaia DR4 resolved pair"
+        sec = row.get("secondary_id")
+        if sec:
+            text += f": Gaia DR4 {sec}"
+        if (sep := _num(row.get("sep_mas"))) is not None:
+            text += f" at {sep / 1000:.2f}″"
+        if (sep_au := _num(row.get("sep_au"))) is not None:
+            text += f" ({sep_au:.0f} au)"
+        if (pa := _num(row.get("pa_deg"))) is not None:
+            text += f", PA {pa:.0f}°"
+        if sec and (dg := _num((neighbors.get(sec) or {}).get("delta_g"))) is not None:
+            text += f", ΔG {dg:.1f}"
+        return text + (f" ({sol})" if sol else "")
+    if kind == "rvs_orbit":
+        return f"Gaia DR4 RVS orbit, P = {period:.2f} d" if period is not None else None
+    if kind == "exoplanet":
+        text = "Gaia DR4 exoplanet candidate"
+        if cand := row.get("candidate_id"):
+            text += f" {cand}"
+        if sol:
+            text += f" ({sol})"
+        if known := row.get("known_system"):
+            text += f", known system {known}"
+        return text
+    if kind == "masses" or not sol:
+        return None
+    if period is not None:
+        return f"Gaia DR4 {sol} orbit, P = {period:.2f} d"
+    return f"Gaia DR4 {sol} solution"
+
+
 def description_line(results: Mapping[str, SourceResult], rows: list[ParamRow]) -> str:
     parts: list[str] = []
     simbad = _ok_data(results, "simbad") or {}
@@ -307,7 +426,7 @@ def description_line(results: Mapping[str, SourceResult], rows: list[ParamRow]) 
             parts.append(f"V = {cell.value:.2f}")
     drow = by_key.get("distance")
     if drow:
-        cell = drow.cells.get("gaia") or drow.cells.get("tic")
+        cell = drow.cells.get("gaia") or drow.cells.get("gaia_dr3") or drow.cells.get("tic")
         if cell and cell.value is not None:
             parts.append(f"{cell.value:.1f} pc")
     return ", ".join(parts)

@@ -344,8 +344,8 @@ def test_header_shows_simbad_reference_count(tmp_path):
     report = make_report()
     html = render_html(report, tmp_path)
     header = html[html.index("<header>"):html.index("</header>")]
-    assert "<p>F9V, V = 7.63, 48.3 pc · SIMBAD: 1203 references</p>" in header
-    assert "F9V, V = 7.63, 48.3 pc · SIMBAD: 1203 references" in _summary(report, tmp_path)
+    assert "<p>F9V, V = 7.63, 48.0 pc · SIMBAD: 1203 references</p>" in header
+    assert "F9V, V = 7.63, 48.0 pc · SIMBAD: 1203 references" in _summary(report, tmp_path)
 
 
 def test_no_reference_count_without_simbad(tmp_path):

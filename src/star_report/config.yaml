@@ -83,9 +83,10 @@ flags:
   gaia_rv_min_epochs: 10
   # Gaia DR4 spurious_signal: a G-band (phot_g_scanangle_sig24) or astrometric
   # (astro_scanangle_sig35) signal whose significance of following Gaia's scan direction exceeds
-  # this is reported as light from a close neighbor. Set from four stars on 2026-12-03: the three
-  # single ones score 1.7-3.6, the 0.45" pair TIC 415768242 scores 23 and 16.
-  gaia_scanangle_sig_max: 5
+  # this is reported as light from a close neighbor. Set from the stars checked on 2026-12-03:
+  # the 0.45" pair TIC 415768242 scores 23 and 16; single stars score 1.5-3.8, except Barnard's
+  # star, whose astrometric score is 6.1 with no neighbor.
+  gaia_scanangle_sig_max: 10
   # The Gaia DR4 G-band periodogram peak (spurious_signal phot_g_freq) is reported, and marked on
   # the TESS periodogram, when its false-alarm probability is below this.
   gaia_period_fap_max: 0.001

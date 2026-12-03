@@ -121,5 +121,5 @@ def test_network_blocked_by_default():
 def test_gaia_dr4_thresholds_load():
     cfg = load_config()
     assert (cfg.flags.gaia_rv_scatter_ratio_max, cfg.flags.gaia_rv_min_epochs,
-            cfg.flags.gaia_scanangle_sig_max, cfg.flags.gaia_period_fap_max) == (3, 10, 5, 0.001)
+            cfg.flags.gaia_scanangle_sig_max, cfg.flags.gaia_period_fap_max) == (3, 10, 10, 0.001)
     assert cfg.sources.enabled["gaia_core_dr3"] and cfg.sources.enabled["gaia_epoch_stats"]
