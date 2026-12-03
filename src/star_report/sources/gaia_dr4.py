@@ -10,9 +10,10 @@ from typing import Any
 
 import requests
 
-from star_report.sources.base import Source, SourceContext, tap_rows
+from star_report.coords import at_gaia_epoch
+from star_report.sources.base import Source, SourceContext, parallel_map, tap_rows
 from star_report.sources.gaia import (
-    _LOOKUP_COLS, TAP_URL, _id, _int_id, _norm_lookup, _num, _safe_id)
+    _LOOKUP_COLS, TAP_URL, _all_ok, _dicts, _id, _int_id, _norm_lookup, _num, _safe_id)
 
 _NBH_COLS = "source_id, dr3_source_id, angular_distance, magnitude_difference, probable_match"
 
@@ -103,7 +104,7 @@ _CORE_ADQL = (
 def _value(col: str, value: Any) -> Any:
     """A gaia_source or all_source_flags value of the column's type, else None."""
     if col in _TEXT_COLS:
-        return (value.strip() or None) if isinstance(value, str) else None
+        return _text(value)
     if col in _BOOL_COLS:
         return bool(value) if isinstance(value, bool) or value in (0, 1) else None
     if col in _INT_COLS:
@@ -137,3 +138,149 @@ class GaiaCore(Source):
         out["source_id"] = None if source_id is None else str(source_id)
         out["ap"] = {c: _num(row.get(c)) for c in _XP_COLS + _RVS_COLS}
         return out
+
+
+def _text_id(value: Any) -> str | None:
+    """A Gaia source ID as text, or None when it is not one."""
+    sid = None if isinstance(value, bool) else _safe_id(value)
+    return None if sid is None else str(sid)
+
+
+# ---- gaia_neighbors: the DR4 cone around the target ----
+
+
+class GaiaNeighbors(Source):
+    name = "gaia_neighbors"
+    group = "gaia"
+    service = "Gaia DR4 (ESA TAP)"
+    catalog_version = "Gaia DR4"
+    needs = ("gaia_dr4_id",)
+
+    def _radius(self, ctx: SourceContext) -> float:
+        return ctx.config.sources.radius_arcsec["gaia_neighbors"]
+
+    def query(self, ctx: SourceContext) -> dict:
+        # Centred at DR4's epoch: during a Gaia outage the identity's position is SIMBAD's
+        # J2000 one, which for a high-proper-motion star lies far from its Gaia source.
+        ra, dec = at_gaia_epoch(ctx.identity.position)
+        return {"release": "dr4", "ra": ra, "dec": dec, "radius_arcsec": self._radius(ctx)}
+
+    def fetch(self, ctx: SourceContext) -> Any:
+        q = self.query(ctx)
+        return tap_rows(TAP_URL, cone_adql(q["ra"], q["dec"], q["radius_arcsec"]), ctx.session)
+
+    def parse(self, raw: Any, ctx: SourceContext) -> list[dict] | None:
+        rows = _dicts(raw)
+        if not rows:
+            return None
+        target_id = str(ctx.identity.gaia_dr4_id)
+        target_g = next((_num(r.get("phot_g_mean_mag")) for r in rows
+                         if _text_id(r.get("source_id")) == target_id), None)
+        out = []
+        for r in rows:
+            g = _num(r.get("phot_g_mean_mag"))
+            out.append({
+                "source_id": _text_id(r.get("source_id")),
+                "ra": _num(r.get("ra")),
+                "dec": _num(r.get("dec")),
+                "G": g,
+                "bp_rp": _num(r.get("bp_rp")),
+                "dist_arcsec": _num(r.get("dist_arcsec")),
+                "delta_g": g - target_g if g is not None and target_g is not None else None,
+            })
+        return out
+
+
+# ---- gaia_nss: non-single-star solutions, resolved pairs, masses, exoplanet candidates ----
+
+NUM, ID, TEXT = "number", "id", "text"
+
+# kind -> (DR4 table, has solution_type, {parsed key: (column, value kind)}). One source can have
+# solutions in several tables (HD 18284 in DR3: an SB1 orbit and an Acceleration7).
+_NSS = {
+    "orbit": ("nss_two_body_orbit", True, {
+        "period_d": ("period", NUM), "period_err": ("period_error", NUM),
+        "ecc": ("eccentricity", NUM), "k1_kms": ("semi_amplitude_primary", NUM),
+        "inclination": ("inclination", NUM), "mass_ratio": ("mass_ratio", NUM)}),
+    # mas/yr^2; the derivatives, in mas/yr^3, exist for Acceleration9 only
+    "acceleration": ("nss_acceleration_astro", True, {
+        "accel_ra": ("acceleration_ra", NUM), "accel_ra_err": ("acceleration_ra_error", NUM),
+        "accel_dec": ("acceleration_dec", NUM), "accel_dec_err": ("acceleration_dec_error", NUM),
+        "deriv_accel_ra": ("derivative_acceleration_ra", NUM),
+        "deriv_accel_ra_err": ("derivative_acceleration_ra_error", NUM),
+        "deriv_accel_dec": ("derivative_acceleration_dec", NUM),
+        "deriv_accel_dec_err": ("derivative_acceleration_dec_error", NUM),
+        "significance": ("significance", NUM)}),
+    # km/s, km/s/d and km/s/d^2; the second derivative exists for SecondDegreeTrendSB1 only
+    "trend": ("nss_non_linear_spectro", True, {
+        "mean_velocity": ("mean_velocity", NUM), "mean_velocity_err": ("mean_velocity_error", NUM),
+        "first_deriv_velocity": ("first_derivative_velocity", NUM),
+        "first_deriv_velocity_err": ("first_derivative_velocity_error", NUM),
+        "second_deriv_velocity": ("second_derivative_velocity", NUM),
+        "second_deriv_velocity_err": ("second_derivative_velocity_error", NUM)}),
+    # separation in mas and au, position angle in degrees; both stars share one parallax
+    "resolved_pair": ("nss_resolved_pair", True, {
+        "secondary_id": ("source_id_secondary", ID), "sep_mas": ("separation", NUM),
+        "sep_au": ("separation_au", NUM), "pa_deg": ("position_angle", NUM),
+        "parallax": ("parallax", NUM), "parallax_err": ("parallax_error", NUM)}),
+    # the RVS orbit table has no solution type, so it is not called SB1 or SB2
+    "rvs_orbit": ("rvs_two_body_orbit", False, {
+        "period_d": ("period", NUM), "period_err": ("period_error", NUM),
+        "ecc": ("eccentricity", NUM), "k1_kms": ("semi_amplitude_primary", NUM)}),
+    # solar masses
+    "masses": ("nss_masses", False, {
+        "m1": ("m1", NUM), "m1_lower": ("m1_lower", NUM), "m1_upper": ("m1_upper", NUM),
+        "m2": ("m2", NUM), "m2_lower": ("m2_lower", NUM), "m2_upper": ("m2_upper", NUM)}),
+    "exoplanet": ("gaia_exoplanet_candidates", True, {
+        "candidate_id": ("gaia_candidate_id", TEXT), "confirmed_id": ("gaia_confirmed_id", TEXT),
+        "known_system": ("known_system", TEXT), "origin": ("origin", TEXT)}),
+}
+_NSS_TABLES = [table for table, _, _ in _NSS.values()]
+
+
+def _text(value: Any) -> str | None:
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
+_CONVERT = {NUM: _num, ID: _text_id, TEXT: _text}
+
+
+def _nss_adql(table: str, typed: bool, cols: dict, sid: int) -> str:
+    selected = ["source_id", *(["solution_type"] if typed else []),
+                *(col for col, _ in cols.values())]
+    return f"SELECT {', '.join(selected)} FROM gaiadr4.{table} WHERE source_id = {sid}"
+
+
+class GaiaNss(Source):
+    name = "gaia_nss"
+    group = "gaia"
+    service = "Gaia DR4 (ESA TAP)"
+    catalog_version = "Gaia DR4"
+    needs = ("gaia_dr4_id",)
+
+    def query(self, ctx: SourceContext) -> dict:
+        # The release and table list are part of the cache key, so DR3 payloads, or ones
+        # cached before a table was added, are not reused.
+        return {"release": "dr4", "source_id": ctx.identity.gaia_dr4_id,
+                "tables": list(_NSS_TABLES)}
+
+    def fetch(self, ctx: SourceContext) -> Any:
+        sid = _safe_id(ctx.identity.gaia_dr4_id)
+        if sid is None:
+            return {}
+        adql = [_nss_adql(table, typed, cols, sid) for table, typed, cols in _NSS.values()]
+        # The tables are queried concurrently in daemon threads; nothing partial is cached.
+        rows = _all_ok(parallel_map(lambda q: tap_rows(TAP_URL, q, ctx.session), adql,
+                                    self.timeout_s(ctx.config), name="gaia_nss"))
+        return dict(zip(_NSS_TABLES, rows, strict=True))
+
+    def parse(self, raw: Any, ctx: SourceContext) -> list[dict] | None:
+        if not isinstance(raw, dict):
+            return None
+        out = []
+        for kind, (table, typed, cols) in _NSS.items():
+            for r in _dicts(raw.get(table)):
+                out.append({"kind": kind,
+                            "type": _text(r.get("solution_type")) if typed else None,
+                            **{key: _CONVERT[vk](r.get(col)) for key, (col, vk) in cols.items()}})
+        return out or None

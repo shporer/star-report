@@ -1,5 +1,9 @@
 {
+ "gaia_exoplanet_candidates": [],
  "nss_acceleration_astro": [],
+ "nss_masses": [],
  "nss_non_linear_spectro": [],
- "nss_two_body_orbit": []
+ "nss_resolved_pair": [],
+ "nss_two_body_orbit": [],
+ "rvs_two_body_orbit": []
 }

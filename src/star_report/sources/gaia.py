@@ -1,4 +1,5 @@
-"""Gaia DR3 sources: core parameters and the neighbor cone, via the ESA TAP service."""
+"""Gaia DR3: the resolver's lookups, the DR3 core source (the comparison column) and the
+DR3 variability source, via the ESA TAP service."""
 
 from __future__ import annotations
 
@@ -6,7 +7,6 @@ from typing import Any
 
 import requests
 
-from star_report.coords import at_gaia_epoch
 from star_report.sources.base import Source, SourceContext, parallel_map, tap_rows
 
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
@@ -123,47 +123,6 @@ class GaiaCoreDr3(Source):
         return out
 
 
-class GaiaNeighbors(Source):
-    name = "gaia_neighbors"
-    group = "gaia"
-    service = "Gaia DR3 (ESA TAP)"
-    catalog_version = "Gaia DR3"
-    needs = ("gaia_dr3_id",)
-
-    def _radius(self, ctx: SourceContext) -> float:
-        return ctx.config.sources.radius_arcsec["gaia_neighbors"]
-
-    def query(self, ctx: SourceContext) -> dict:
-        # Centred at Gaia's epoch: during a Gaia outage the identity's position is SIMBAD's
-        # J2000 one, which for a high-proper-motion star lies far from its Gaia source.
-        ra, dec = at_gaia_epoch(ctx.identity.position)
-        return {"ra": ra, "dec": dec, "radius_arcsec": self._radius(ctx)}
-
-    def fetch(self, ctx: SourceContext) -> Any:
-        q = self.query(ctx)
-        return tap_rows(TAP_URL, cone_adql(q["ra"], q["dec"], q["radius_arcsec"]), ctx.session)
-
-    def parse(self, raw: Any, ctx: SourceContext) -> list[dict] | None:
-        if not raw:
-            return None
-        target_id = str(ctx.identity.gaia_dr3_id)
-        target_g = next((r.get("phot_g_mean_mag") for r in raw
-                        if _id(r.get("source_id")) == target_id), None)
-        out = []
-        for r in raw:
-            g = r.get("phot_g_mean_mag")
-            out.append({
-                "source_id": _id(r.get("source_id")),
-                "ra": r.get("ra"),
-                "dec": r.get("dec"),
-                "G": g,
-                "bp_rp": r.get("bp_rp"),
-                "dist_arcsec": r.get("dist_arcsec"),
-                "delta_g": g - target_g if g is not None and target_g is not None else None,
-            })
-        return out
-
-
 def _safe_id(gaia_id: Any) -> int | None:
     try:
         return _int_id(gaia_id)
@@ -192,66 +151,6 @@ def _all_ok(outcomes: list[tuple[str, Any]]) -> list[Any]:
             if status == wanted:
                 raise value
     return [value for _, value in outcomes]
-
-
-# kind -> (Gaia DR3 table, {parsed key: column}); each row also keeps nss_solution_type as "type".
-# One source can have solutions in several tables (HD 18284: an SB1 orbit and an Acceleration7).
-_NSS = {
-    "orbit": ("nss_two_body_orbit", {
-        "period_d": "period", "period_err": "period_error", "ecc": "eccentricity",
-        "k1_kms": "semi_amplitude_primary", "inclination": "inclination",
-        "mass_ratio": "mass_ratio"}),
-    # mas/yr^2; the derivatives, in mas/yr^3, exist for Acceleration9 only
-    "acceleration": ("nss_acceleration_astro", {
-        "accel_ra": "accel_ra", "accel_ra_err": "accel_ra_error",
-        "accel_dec": "accel_dec", "accel_dec_err": "accel_dec_error",
-        "deriv_accel_ra": "deriv_accel_ra", "deriv_accel_ra_err": "deriv_accel_ra_error",
-        "deriv_accel_dec": "deriv_accel_dec", "deriv_accel_dec_err": "deriv_accel_dec_error",
-        "significance": "significance"}),
-    # km/s, km/s/d and km/s/d^2; the second derivative exists for SecondDegreeTrendSB1 only
-    "trend": ("nss_non_linear_spectro", {
-        "mean_velocity": "mean_velocity", "mean_velocity_err": "mean_velocity_error",
-        "first_deriv_velocity": "first_deriv_velocity",
-        "first_deriv_velocity_err": "first_deriv_velocity_error",
-        "second_deriv_velocity": "second_deriv_velocity",
-        "second_deriv_velocity_err": "second_deriv_velocity_error"}),
-}
-_NSS_TABLES = [table for table, _ in _NSS.values()]
-
-
-class GaiaNss(Source):
-    name = "gaia_nss"
-    group = "gaia"
-    service = "Gaia DR3 (ESA TAP)"
-    catalog_version = "Gaia DR3"
-    needs = ("gaia_dr3_id",)
-
-    def query(self, ctx: SourceContext) -> dict:
-        # The table list is part of the cache key, so payloads cached before a table was added
-        # are not reused.
-        return {"source_id": ctx.identity.gaia_dr3_id, "tables": list(_NSS_TABLES)}
-
-    def fetch(self, ctx: SourceContext) -> Any:
-        sid = _safe_id(ctx.identity.gaia_dr3_id)
-        if sid is None:
-            return {}
-        adql = [f"SELECT source_id, nss_solution_type, {', '.join(cols.values())} "
-                f"FROM gaiadr3.{table} WHERE source_id = {sid}" for table, cols in _NSS.values()]
-        # The tables are queried concurrently in daemon threads.
-        rows = _all_ok(parallel_map(lambda q: tap_rows(TAP_URL, q, ctx.session), adql,
-                                    self.timeout_s(ctx.config), name="gaia_nss"))
-        return dict(zip(_NSS_TABLES, rows, strict=True))
-
-    def parse(self, raw: Any, ctx: SourceContext) -> list[dict] | None:
-        if not isinstance(raw, dict):
-            return None
-        out = []
-        for kind, (table, cols) in _NSS.items():
-            for r in _dicts(raw.get(table)):
-                sol = r.get("nss_solution_type")
-                out.append({"kind": kind, "type": sol if isinstance(sol, str) else None,
-                            **{key: _num(r.get(col)) for key, col in cols.items()}})
-        return out or None
 
 
 # in_vari_<flag> -> (table, period column, True when the column is a frequency in 1/d)

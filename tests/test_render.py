@@ -10,7 +10,7 @@ from star_report.config import load_config
 from star_report.models import Position, Report
 from star_report.render.html import link_citations, render_html, write_outputs
 from star_report.render.terminal import print_summary
-from star_report.sources.gaia import GaiaNss
+from star_report.sources.gaia_dr4 import GaiaNss
 from conftest import load_fixture, make_ctx, make_report, ref_identity
 
 
@@ -227,13 +227,12 @@ def test_binarity_puts_each_nss_kind_in_its_own_table(tmp_path):
 
 
 def test_binarity_renders_the_recorded_hd18284_solutions(tmp_path):
-    """The parser's output for the recorded star, whose acceleration derivatives are NULL."""
+    """The parser's output for the recorded star: a Gaia DR4 AstroSpectroSB1 orbit."""
     ctx = make_ctx(identity=ref_identity("HD_18284"))
     rows = GaiaNss().parse(load_fixture("gaia_nss", "HD_18284"), ctx)
     tables = _tables(_binarity(rows, tmp_path))
-    assert tables["Gaia DR3 non-single-star orbits"][0]["Period (d)"] == "3.164"
-    assert tables["Gaia DR3 astrometric accelerations"] == [dict(zip(_ACCEL_HEADERS, [
-        "Acceleration7", "2.658 ± 0.118", "-4.183 ± 0.097", "", "", "50.8"]))]
+    assert tables["Gaia DR3 non-single-star orbits"][0]["Period (d)"] == "1591.842"
+    assert "Gaia DR3 astrometric accelerations" not in tables
     assert "Gaia DR3 RV trends" not in tables
 
 

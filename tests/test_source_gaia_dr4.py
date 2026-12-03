@@ -4,7 +4,7 @@ import pytest
 from conftest import load_fixture
 
 from star_report.sources import gaia_dr4
-from star_report.sources.gaia_dr4 import GaiaCore
+from star_report.sources.gaia_dr4 import GaiaCore, GaiaNeighbors, GaiaNss
 
 
 def test_dr4_from_dr3_query_and_rows(monkeypatch):
@@ -76,3 +76,34 @@ def test_core_dr4_epoch_flags(ctx_for):
     d = GaiaCore().parse(load_fixture("gaia_core", "TIC_415768242"), ctx_for("TIC_415768242"))
     assert d["has_epoch_rvs"] == 2 and d["has_epoch_rv"] is True
     assert d["phot_variable_flag"] == "POSSIBLE" and d["phot_variable_best_class"] is None
+
+
+# ---- gaia_nss and gaia_neighbors (DR4) ----
+
+
+def test_nss_resolved_pair(ctx_for):
+    rows = GaiaNss().parse(load_fixture("gaia_nss", "TIC_415768242"), ctx_for("TIC_415768242"))
+    pair = next(r for r in rows if r["kind"] == "resolved_pair")
+    assert pair["secondary_id"] == "2723701068932330368" and pair["type"] == "ResolvedPairLinear"
+    assert 440 < pair["sep_mas"] < 460 and 190 < pair["sep_au"] < 210 and 70 < pair["pa_deg"] < 85
+
+
+def test_nss_malformed(ctx):
+    assert GaiaNss().parse({}, ctx) is None and GaiaNss().parse("x", ctx) is None
+    rows = GaiaNss().parse({"nss_resolved_pair": [{"source_id_secondary": "abc",
+                                                   "separation": "n/a"}]}, ctx)
+    assert rows[0]["secondary_id"] is None and rows[0]["sep_mas"] is None
+
+
+def test_neighbors_dr4_companion(ctx_for):
+    rows = GaiaNeighbors().parse(load_fixture("gaia_neighbors", "TIC_415768242"),
+                                 ctx_for("TIC_415768242"))
+    comp = next(r for r in rows if r["source_id"] == "2723701068932330368")
+    assert 3.2 < comp["delta_g"] < 3.4
+
+
+def test_neighbors_malformed(ctx):
+    assert GaiaNeighbors().parse({"a": 1}, ctx) is None
+    rows = GaiaNeighbors().parse([{"source_id": "x", "phot_g_mean_mag": "bright"}, None], ctx)
+    assert rows == [{"source_id": None, "ra": None, "dec": None, "G": None, "bp_rp": None,
+                     "dist_arcsec": None, "delta_g": None}]

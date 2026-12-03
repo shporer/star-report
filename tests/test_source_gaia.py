@@ -3,8 +3,9 @@ import re
 from conftest import load_fixture, make_ctx, ref_identity
 
 from star_report.coords import propagate, separation_arcsec
-from star_report.sources import gaia
-from star_report.sources.gaia import GaiaCoreDr3, GaiaNeighbors
+from star_report.sources import gaia, gaia_dr4
+from star_report.sources.gaia import GaiaCoreDr3
+from star_report.sources.gaia_dr4 import GaiaNeighbors
 
 
 def barnard_at_j2000():
@@ -25,9 +26,10 @@ def test_neighbor_cone_is_centred_at_gaia_epoch_for_a_j2000_position(monkeypatch
     # under 1″, not 0: the J2000 position kept the 2016 proper motion (perspective acceleration)
     assert separation_arcsec(q["ra"], q["dec"], *propagate(gaia_pos, 2017.5)) < 1.0
     sent = []
-    monkeypatch.setattr(gaia, "tap_rows", lambda url, adql, session: sent.append(adql) or [])
+    monkeypatch.setattr(gaia_dr4, "tap_rows", lambda url, adql, session: sent.append(adql) or [])
     GaiaNeighbors().fetch(ctx)
-    assert sent == [gaia.cone_adql(q["ra"], q["dec"], q["radius_arcsec"])]
+    assert sent == [gaia_dr4.cone_adql(q["ra"], q["dec"], q["radius_arcsec"])]
+    assert q["release"] == "dr4"
 
 
 def test_neighbor_cone_keeps_a_gaia_dr4_position_as_it_is():
@@ -55,7 +57,7 @@ def test_neighbors_include_target(ctx):
     assert len(rows) > 1
     assert all(isinstance(r["source_id"], str) for r in rows)
     assert all("delta_g" in r for r in rows)
-    target = next(r for r in rows if r["source_id"] == ctx.identity.gaia_dr3_id)
+    target = next(r for r in rows if r["source_id"] == ctx.identity.gaia_dr4_id)
     assert target["delta_g"] == 0 and target["dist_arcsec"] < 1
 
 

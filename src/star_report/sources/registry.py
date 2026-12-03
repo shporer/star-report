@@ -8,8 +8,8 @@ from star_report.sources.base import Source
 from star_report.sources.exoplanet_archive import ExoplanetArchive
 from star_report.sources.eso import EsoSpectra
 from star_report.sources.exofop import ExoFop
-from star_report.sources.gaia import GaiaCoreDr3, GaiaNeighbors, GaiaNss, GaiaVari
-from star_report.sources.gaia_dr4 import GaiaCore
+from star_report.sources.gaia import GaiaCoreDr3, GaiaVari
+from star_report.sources.gaia_dr4 import GaiaCore, GaiaNeighbors, GaiaNss
 from star_report.sources.koa import KeckKoa
 from star_report.sources.mast import MastObservations
 from star_report.sources.simbad import Simbad
