@@ -49,3 +49,11 @@ def test_report_round_trip():
 
 def test_bibcode_re():
     assert BIBCODE_RE.search("see [2020A&A...643A.148G] here").group(1) == "2020A&A...643A.148G"
+
+
+def test_identity_dr4_id_defaults_to_none():
+    ident = StarIdentity(input="HD 1", main_name="HD 1",
+                         position=Position(ra=1.0, dec=2.0, epoch=2000.0, source="simbad"),
+                         resolved_via="simbad")
+    assert ident.gaia_dr4_id is None
+    assert Position(ra=1, dec=2, epoch=2017.5, source="gaia_dr4").source == "gaia_dr4"

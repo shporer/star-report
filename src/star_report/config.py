@@ -103,6 +103,10 @@ class ParametersConfig(_Section):
 class FlagsConfig(_Section):
     ruwe_max: float
     contamination_max: float
+    gaia_rv_scatter_ratio_max: Annotated[float, Field(gt=0)]
+    gaia_rv_min_epochs: Annotated[int, Field(ge=1)]
+    gaia_scanangle_sig_max: Annotated[float, Field(gt=0)]
+    gaia_period_fap_max: Annotated[float, Field(gt=0, lt=1)]
 
 
 class PlotsConfig(_Section):

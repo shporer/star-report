@@ -48,6 +48,7 @@ sources:
   timeout_overrides: {mast: 90}   # per-source timeouts in seconds; others use timeout_s
   enabled: {simbad: true, gaia_core: true, gaia_neighbors: true, tic: true,
             exoplanet_archive: true, exofop: true, gaia_nss: true, gaia_vari: true,
+            gaia_core_dr3: true, gaia_epoch_stats: true,
             wide_binaries: true, wds: true, sb9: true, vsx: true, mast: true,
             tess_pointing: true, eso: true, koa: true, harps_rvbank: true,
             apogee: true, lamost: true, ads: true}
@@ -72,8 +73,22 @@ parameters:
   disagreement_fraction: 0.10
   disagreement_absolute: {logg: 0.2, mh: 0.2, V: 0.1, G: 0.05}   # replaces the fraction for log/mag rows
 flags:
-  ruwe_max: 1.4
+  ruwe_max: 1.4                # Gaia DR4 and DR3 RUWE, each flagged above this
   contamination_max: 0.1
+  # Gaia DR4 RV variability (vari_rad_vel_statistics): RV scatter at least this many times the
+  # errors (std_dev_over_rms_err_rv), over at least gaia_rv_min_epochs epochs. TIC 415768242 (4.4,
+  # 16 epochs) is flagged; TIC 133788692 (1.8, 12) is not. DR4's rv_renormalised_gof was empty
+  # for three of the four stars checked on 2026-12-03, so it cannot serve as the test.
+  gaia_rv_scatter_ratio_max: 3
+  gaia_rv_min_epochs: 10
+  # Gaia DR4 spurious_signal: a G-band (phot_g_scanangle_sig24) or astrometric
+  # (astro_scanangle_sig35) signal whose significance of following Gaia's scan direction exceeds
+  # this is reported as light from a close neighbor. Set from four stars on 2026-12-03: the three
+  # single ones score 1.7-3.6, the 0.45" pair TIC 415768242 scores 23 and 16.
+  gaia_scanangle_sig_max: 5
+  # The Gaia DR4 G-band periodogram peak (spurious_signal phot_g_freq) is reported, and marked on
+  # the TESS periodogram, when its false-alarm probability is below this.
+  gaia_period_fap_max: 0.001
 plots:
   enabled: true
   max_sectors: 10

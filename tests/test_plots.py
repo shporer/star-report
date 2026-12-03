@@ -493,9 +493,9 @@ def test_sky_plotter_draws_no_image_chart_when_cutout_fails(tmp_path, monkeypatc
 
 
 def test_sky_plotter_marks_a_j2000_target_at_gaia_epoch(tmp_path, monkeypatch):
-    """Neighbors are drawn at 2016.0, so the target is too, whatever epoch the identity has."""
+    """Neighbors are drawn at 2017.5, so the target is too, whatever epoch the identity has."""
     from star_report.plots import sky
-    from star_report.coords import separation_arcsec
+    from star_report.coords import at_gaia_epoch, propagate, separation_arcsec
     from test_source_gaia import barnard_at_j2000
 
     ident, gaia_pos = barnard_at_j2000()
@@ -506,8 +506,8 @@ def test_sky_plotter_marks_a_j2000_target_at_gaia_epoch(tmp_path, monkeypatch):
     cfg = load_config(cwd=tmp_path)
     plots._plot_sky(report.model_copy(update={"identity": ident}), tmp_path / "a.png", cfg, None, None)
     plots._plot_sky(report, tmp_path / "b.png", cfg, None, None)
-    assert separation_arcsec(*targets[0], gaia_pos.ra, gaia_pos.dec) < 1.0  # was 166″ off
-    assert targets[1] == (gaia_pos.ra, gaia_pos.dec)
+    assert separation_arcsec(*targets[0], *propagate(gaia_pos, 2017.5)) < 1.0  # was 166″ off
+    assert targets[1] == at_gaia_epoch(gaia_pos)
 
 
 def test_select_neighbors_by_target_id():

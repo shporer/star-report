@@ -1,6 +1,6 @@
 import math
 
-from star_report.coords import parse_coordinates, propagate, separation_arcsec
+from star_report.coords import at_gaia_epoch, parse_coordinates, propagate, separation_arcsec
 from star_report.models import Position
 
 
@@ -38,3 +38,13 @@ def test_non_coordinates_return_none():
 def test_coordinates_parse():
     ra, dec = parse_coordinates("330.7950, +18.8843")
     assert (ra, dec) == (330.795, 18.8843)
+
+
+def test_at_gaia_epoch_keeps_dr4_position():
+    pos = Position(ra=10.0, dec=20.0, epoch=2017.5, pmra=1000.0, pmdec=0.0, source="gaia_dr4")
+    assert at_gaia_epoch(pos) == (10.0, 20.0)
+
+
+def test_at_gaia_epoch_moves_dr3_position_to_2017_5():
+    pos = Position(ra=10.0, dec=20.0, epoch=2016.0, pmra=1000.0, pmdec=0.0, source="gaia_dr3")
+    assert at_gaia_epoch(pos) == propagate(pos, 2017.5)

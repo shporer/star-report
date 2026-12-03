@@ -23,16 +23,17 @@ def test_neighbor_cone_is_centred_at_gaia_epoch_for_a_j2000_position(monkeypatch
     ctx = make_ctx(identity=ident)
     q = GaiaNeighbors().query(ctx)
     # under 1″, not 0: the J2000 position kept the 2016 proper motion (perspective acceleration)
-    assert separation_arcsec(q["ra"], q["dec"], gaia_pos.ra, gaia_pos.dec) < 1.0
+    assert separation_arcsec(q["ra"], q["dec"], *propagate(gaia_pos, 2017.5)) < 1.0
     sent = []
     monkeypatch.setattr(gaia, "tap_rows", lambda url, adql, session: sent.append(adql) or [])
     GaiaNeighbors().fetch(ctx)
     assert sent == [gaia.cone_adql(q["ra"], q["dec"], q["radius_arcsec"])]
 
 
-def test_neighbor_cone_keeps_a_gaia_position_as_it_is():
-    ctx = make_ctx(identity=ref_identity("Barnards_star"))
-    pos = ctx.identity.position
+def test_neighbor_cone_keeps_a_gaia_dr4_position_as_it_is():
+    ident = ref_identity("Barnards_star")
+    pos = ident.position.model_copy(update={"epoch": 2017.5, "source": "gaia_dr4"})
+    ctx = make_ctx(identity=ident.model_copy(update={"position": pos}))
     q = GaiaNeighbors().query(ctx)
     assert (q["ra"], q["dec"]) == (pos.ra, pos.dec)  # cache keys of healthy runs do not change
 

@@ -31,6 +31,7 @@ log = logging.getLogger("star_report.sources")
 
 _NEEDS_REASONS = {
     "tic_id": "no TIC ID",
+    "gaia_dr4_id": "no Gaia DR4 ID",
     "gaia_dr3_id": "no Gaia DR3 ID",
     "simbad_id": "no SIMBAD entry",
 }

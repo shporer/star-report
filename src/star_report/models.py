@@ -21,17 +21,17 @@ BIBCODE_PART_RE = re.compile(_BIBCODE)   # picks the bibcodes out of a CITATION_
 class Position(BaseModel):
     ra: float
     dec: float
-    epoch: float  # 2016.0 for Gaia DR3, 2000.0 for SIMBAD/TIC
+    epoch: float  # 2017.5 for Gaia DR4, 2016.0 for Gaia DR3, 2000.0 for SIMBAD/TIC
     pmra: float | None = None  # mas/yr, includes cos dec
     pmdec: float | None = None  # mas/yr
     parallax: float | None = None  # mas
     rv: float | None = None  # km/s
-    source: Literal["gaia_dr3", "simbad", "tic"]
+    source: Literal["gaia_dr4", "gaia_dr3", "simbad", "tic"]
 
 
 class StarIdentity(BaseModel):
     input: str
-    main_name: str  # SIMBAD main_id, or "TIC n" / "Gaia DR3 n"
+    main_name: str  # SIMBAD main_id, or "TIC n" / "Gaia DR4 n" / "Gaia DR3 n"
     simbad_id: str | None = None
     tic_id: int | None = None
     gaia_dr3_id: str | None = None
@@ -39,9 +39,11 @@ class StarIdentity(BaseModel):
     # asked to confirm it; the position is then SIMBAD's or the TIC's, not Gaia's.
     gaia_dr3_unconfirmed: bool = False
     gaia_dr2_id: str | None = None
+    # Gaia DR4 source_id, from the DR3 ID through gaiadr4.dr3_neighbourhood (or the input)
+    gaia_dr4_id: str | None = None
     position: Position
     other_ids: dict[str, str] = {}  # "HD", "HIP", "2MASS", "KIC", "EPIC", "TOI", ...
-    resolved_via: str  # "tic" | "gaia_dr3" | "gaia_dr2" | "toi" | "koi" | "coords" | "simbad"
+    resolved_via: str  # "tic" | "gaia_dr4" | "gaia_dr3" | "gaia_dr2" | "toi" | "koi" | "coords" | "simbad"
     warnings: list[str] = []
 
 
