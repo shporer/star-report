@@ -87,7 +87,8 @@ All Gaia flags name their release.
   RUWE, the companion section says why (`astrometry_origin`, for example `gaia_source_environment`).
 - DR4 `phot_variable_flag` VARIABLE, with best class and score when given.
 - DR4 `non_single_star` > 0; NSS solutions as now, plus: resolved pair (secondary ID, separation in
-  arcsec and au, position angle, ΔG from the neighbor cone, solution type); RVS SB2 orbit;
+  arcsec and au, position angle, ΔG from the neighbor cone, solution type); RVS orbit (the table
+  has no solution type, so it is not called SB2);
   exoplanet candidate (`gaia_candidate_id`, `solution_type`, `known_system`).
 - RV variability: `std_dev_over_rms_err_rv` ≥ `flags.gaia_rv_scatter_ratio_max` (3) with
   `num_selected_rv` ≥ `flags.gaia_rv_min_epochs` (10). Text gives the ratio, epochs, scatter and
@@ -133,8 +134,11 @@ flags:
 
 ## Testing
 
-- Fixtures recorded with `scripts/record_fixtures.py` for the four stars and the existing reference
-  stars, for every DR4 source and resolver lookup.
+- Fixtures recorded with `scripts/record_fixtures.py` for the existing reference stars plus two new
+  ones, TIC 415768242 (split, resolved pair, RV and scan flags) and TIC 133788692 (rotation), for
+  every DR4 source and resolver lookup. The other two stars are checked in the final rerun.
+- A DR3 source with no `probable_match` row in `dr3_neighbourhood` gets no DR4 ID; a warning names
+  the nearest DR4 source.
 - Parser tests per source, including malformed payloads (missing tables, non-numeric values, empty
   rows, a DR4 row without RUWE).
 - Resolver tests: probable match chosen over a closer non-match, the split warning, DR4 failure
