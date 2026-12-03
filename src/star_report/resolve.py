@@ -650,7 +650,8 @@ class _Resolution:
     def _find_dr4(self) -> None:
         """Gaia DR4 from DR3 through dr3_neighbourhood (a probable match only); without a DR3
         match, the nearest DR4 source at 2017.5 if its brightness agrees."""
-        if self.dr4 is not None:
+        if self.dr4 is not None:  # a Gaia DR4 input
+            self._check_dr3_split()
             return
         if self.gaia is not None:
             rows = self._ask("gaia_dr4_from_dr3", dr3_id=self._dr3_id)
@@ -658,7 +659,7 @@ class _Resolution:
             if best is not None:
                 self.dr4 = self._ask("gaia_dr4_by_id", dr4_id=best["source_id"])
                 if self.dr4 is not None:
-                    self._warn_dr3_split(rows, best)
+                    self._warn_dr3_split(rows, best["source_id"])
             elif (nearest := _closest(rows)) is not None:
                 self.warnings.append(
                     f"Gaia DR4 has no probable match for Gaia DR3 {self._dr3_id}; the nearest DR4 "
@@ -668,16 +669,26 @@ class _Resolution:
             self.dr4 = self._positional_gaia("gaia_dr4_cone", DR4_EPOCH, "Gaia DR4")
             if self.dr4 is not None:
                 self.gaia = self._dr3_from_dr4()
+                self._check_dr3_split()
         self.dr4_unchecked = self.dr4 is None and self._gaia_down
+
+    def _check_dr3_split(self) -> None:
+        """The split check for a DR3 row reached from DR4 (a DR4 input or the DR4 cone)."""
+        if self.gaia is not None:
+            self._warn_dr3_split(self._ask("gaia_dr4_from_dr3", dr3_id=self._dr3_id),
+                                 self._dr4_id)
 
     def _dr3_from_dr4(self) -> dict | None:
         """The Gaia DR3 row of the DR4 source's probable dr3_neighbourhood match."""
         best = _probable(self._ask("gaia_dr3_from_dr4", dr4_id=self._dr4_id))
         return None if best is None else self._ask("gaia_by_id", dr3_id=best["dr3_source_id"])
 
-    def _warn_dr3_split(self, rows: list[dict], best: dict) -> None:
-        """DR4 lists more sources for the DR3 one: DR3 merged them (a close companion)."""
-        others = sorted((r for r in rows if r.get("source_id") != best["source_id"]),
+    def _warn_dr3_split(self, rows: list[dict], target: str) -> None:
+        """DR4 lists more sources for the DR3 one: DR3 merged them (a close companion).
+        Only when the target DR4 source is one of them."""
+        if not any(r.get("source_id") == target for r in rows):
+            return
+        others = sorted((r for r in rows if r.get("source_id") != target),
                         key=lambda r: d if isinstance(d := r.get("angular_distance"), int | float)
                         else math.inf)
         if not others:
@@ -691,7 +702,7 @@ class _Resolution:
             parts.append(text)
         self.warnings.append(
             f"Gaia DR3 {self._dr3_id} is {len(others) + 1} sources in Gaia DR4: the target is "
-            f"Gaia DR4 {best['source_id']}; " + "; ".join(parts) + ".")
+            f"Gaia DR4 {target}; " + "; ".join(parts) + ".")
 
     def _find_dr2(self) -> None:
         if self.dr2 is None:

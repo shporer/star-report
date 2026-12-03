@@ -88,10 +88,12 @@ def record_lookups(slugs: list[str]) -> int:
                     failures += 1
                     print(f"ERROR    {label}: {e}")
                     continue
-                matched = (ident.tic_id, ident.gaia_dr3_id) == (star["tic"], star["gaia_dr3"])
+                matched = ((ident.tic_id, ident.gaia_dr3_id, ident.gaia_dr4_id)
+                           == (star["tic"], star["gaia_dr3"], star.get("gaia_dr4")))
                 failures += not matched
                 print(f"{'resolved' if matched else 'MISMATCH'} {label}: TIC {ident.tic_id}, "
-                      f"Gaia DR3 {ident.gaia_dr3_id}, via {ident.resolved_via}")
+                      f"Gaia DR3 {ident.gaia_dr3_id}, Gaia DR4 {ident.gaia_dr4_id}, "
+                      f"via {ident.resolved_via}")
                 for warning in ident.warnings:
                     print(f"         warning: {warning}")
             for error in recorder.errors:  # a failed call would replay as "no match"

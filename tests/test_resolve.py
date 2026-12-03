@@ -55,7 +55,11 @@ def test_replay_resolves_reference_star(slug, spelling, rcfg):
     assert ident.tic_id == star["tic"]
     assert ident.gaia_dr3_id == star["gaia_dr3"]
     assert ident.gaia_dr2_id == star["gaia_dr2"]
+    assert ident.gaia_dr4_id == star["gaia_dr4"]
     assert ident.simbad_id == star["simbad_main_id"]
+    if slug == "TIC_415768242":
+        assert any(w.startswith("Gaia DR3 2723701068931866752 is 2 sources in Gaia DR4")
+                   for w in ident.warnings)
 
 
 # ---- a fake sky ----
@@ -617,6 +621,24 @@ def test_dr4_input(rcfg):
     ident = resolve(parse_target("Gaia DR4 44"), dr4_sky(SPLIT), rcfg)
     assert (ident.gaia_dr4_id, ident.gaia_dr3_id, ident.resolved_via) == ("44", "33", "gaia_dr4")
     assert ident.position.source == "gaia_dr4"
+
+
+def test_dr4_input_gives_the_split_warning(rcfg):
+    ident = resolve(parse_target("Gaia DR4 44"), dr4_sky(SPLIT), rcfg)
+    assert ("Gaia DR3 33 is 2 sources in Gaia DR4: the target is Gaia DR4 44; "
+            "Gaia DR4 45 lies 0.45″ away (ΔG 3.3).") in ident.warnings
+
+
+def test_dr4_input_whose_dr3_row_lists_other_sources_only(rcfg):
+    """A DR3 row found another way (not DR4's probable match) gives no split warning."""
+    sky = FakeLookup(simbad_objects=[simbad_obj("Gaia DR4 44", ids=["Gaia DR3 33"])],
+                     gaia_rows={"33": gaia_row("33")},
+                     gaia_dr4_rows={"44": gaia_dr4_row("44")},
+                     dr4_neighbourhood=[dr4_nb("45", "33", 452.0, 3.33, True),
+                                        dr4_nb("46", "33", 900.0, 4.0, False)])
+    ident = resolve(parse_target("Gaia DR4 44"), sky, rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", "33")
+    assert not any("sources in Gaia DR4" in w for w in ident.warnings)
 
 
 def test_dr4_input_without_dr3(rcfg):

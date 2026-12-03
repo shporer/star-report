@@ -64,6 +64,7 @@ def ref_identity(slug: str) -> StarIdentity:
         tic_id=star["tic"],
         gaia_dr3_id=star["gaia_dr3"],
         gaia_dr2_id=star["gaia_dr2"],
+        gaia_dr4_id=star.get("gaia_dr4"),
         position=Position(**star["position"], source="gaia_dr3"),
         other_ids=dict(star["other_ids"]),
         resolved_via="simbad",
