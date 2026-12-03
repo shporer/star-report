@@ -105,12 +105,18 @@ def ctx(tmp_path):
     return make_ctx(cache_dir=tmp_path / "cache")
 
 
+@pytest.fixture
+def ctx_for(tmp_path):
+    """A context for a reference star: ctx_for("TIC_415768242")."""
+    return lambda slug: make_ctx(identity=ref_identity(slug), cache_dir=tmp_path / "cache")
+
+
 # ---- full-report builder for render tests ----
 from star_report import derive  # noqa: E402
 from star_report.models import LLMBlock, Provenance, Report, SourceResult  # noqa: E402
 from star_report.sources.registry import build_sources  # noqa: E402
 
-REPORT_SOURCES = ["simbad", "gaia_core", "gaia_neighbors", "tic", "exoplanet_archive",
+REPORT_SOURCES = ["simbad", "gaia_core", "gaia_core_dr3", "gaia_neighbors", "tic", "exoplanet_archive",
                   "exofop", "gaia_nss", "gaia_vari", "wds", "sb9", "vsx", "wide_binaries",
                   "mast", "tess_pointing", "eso", "koa",
                   "harps_rvbank", "apogee", "lamost"]

@@ -97,8 +97,9 @@ def dr2_from_dr3(dr3_id: str, session: requests.Session) -> list[dict]:
         f"WHERE dr3_source_id = {_int_id(dr3_id)}", session)
 
 
-class GaiaCore(Source):
-    name = "gaia_core"
+class GaiaCoreDr3(Source):
+    """Gaia DR3 core parameters: the comparison column, with Bailer-Jones distances."""
+    name = "gaia_core_dr3"
     group = "gaia"
     service = "Gaia DR3 (ESA TAP)"
     catalog_version = "Gaia DR3"

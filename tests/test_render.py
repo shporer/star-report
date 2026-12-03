@@ -105,7 +105,7 @@ def test_terminal_summary(tmp_path):
     print_summary(make_report(), tmp_path / "report.html", console)
     text = console.export_text()
     assert "HD 209458" in text and "TIC 420814525" in text and str(tmp_path / "report.html") in text
-    assert text.count("gaia_core") == 1
+    assert len(re.findall(r"gaia_core\b", text)) == 1  # not gaia_core_dr3
 
 
 def test_html_escaping(tmp_path):
@@ -345,8 +345,8 @@ def test_header_shows_simbad_reference_count(tmp_path):
     report = make_report()
     html = render_html(report, tmp_path)
     header = html[html.index("<header>"):html.index("</header>")]
-    assert "<p>F9V, V = 7.63, 48.1 pc · SIMBAD: 1203 references</p>" in header
-    assert "F9V, V = 7.63, 48.1 pc · SIMBAD: 1203 references" in _summary(report, tmp_path)
+    assert "<p>F9V, V = 7.63, 48.3 pc · SIMBAD: 1203 references</p>" in header
+    assert "F9V, V = 7.63, 48.3 pc · SIMBAD: 1203 references" in _summary(report, tmp_path)
 
 
 def test_no_reference_count_without_simbad(tmp_path):

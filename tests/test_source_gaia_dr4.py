@@ -1,8 +1,10 @@
 """Gaia DR4 lookups and sources (gaiadr4.* tables in the ESA TAP service)."""
 
 import pytest
+from conftest import load_fixture
 
 from star_report.sources import gaia_dr4
+from star_report.sources.gaia_dr4 import GaiaCore
 
 
 def test_dr4_from_dr3_query_and_rows(monkeypatch):
@@ -45,3 +47,32 @@ def test_dr4_by_id(monkeypatch):
 def test_dr4_cone_uses_dr4_table():
     adql = gaia_dr4.cone_adql(1.0, 2.0, 3.0)
     assert "FROM gaiadr4.gaia_source" in adql and "ORDER BY dist_arcsec" in adql
+
+
+# ---- gaia_core (DR4) ----
+
+
+def test_core_dr4_pair_star(ctx_for):
+    d = GaiaCore().parse(load_fixture("gaia_core", "TIC_415768242"), ctx_for("TIC_415768242"))
+    assert d["source_id"] == "2723701068932330496" and d["ruwe"] is None
+    assert d["astrometry_origin"] == "gaia_source_environment" and d["non_single_star"] == 8
+    assert abs(d["parallax"] - 2.0003) < 1e-3 and d["ref_epoch"] == 2017.5
+    assert "teff_gspphot" in d["ap"] and "distance_gspphot_upper" in d["ap"]
+
+
+def test_core_dr4_malformed(ctx):
+    assert GaiaCore().parse([], ctx) is None
+    assert GaiaCore().parse([{"source_id": None, "ruwe": "x"}], ctx)["source_id"] is None
+
+
+def test_core_dr4_query_and_skip(ctx):
+    assert GaiaCore().query(ctx)["release"] == "dr4"
+    ctx.identity = ctx.identity.model_copy(update={"gaia_dr4_id": None})
+    assert GaiaCore().skip_reason(ctx) == "no Gaia DR4 ID"
+
+
+def test_core_dr4_epoch_flags(ctx_for):
+    """has_epoch_rvs is a short code in DR4 (2 or 3 for these stars), not a boolean."""
+    d = GaiaCore().parse(load_fixture("gaia_core", "TIC_415768242"), ctx_for("TIC_415768242"))
+    assert d["has_epoch_rvs"] == 2 and d["has_epoch_rv"] is True
+    assert d["phot_variable_flag"] == "POSSIBLE" and d["phot_variable_best_class"] is None

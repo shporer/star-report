@@ -4,7 +4,7 @@ from conftest import load_fixture, make_ctx, ref_identity
 
 from star_report.coords import propagate, separation_arcsec
 from star_report.sources import gaia
-from star_report.sources.gaia import GaiaCore, GaiaNeighbors
+from star_report.sources.gaia import GaiaCoreDr3, GaiaNeighbors
 
 
 def barnard_at_j2000():
@@ -39,7 +39,7 @@ def test_neighbor_cone_keeps_a_gaia_dr4_position_as_it_is():
 
 
 def test_core_hd209458(ctx):
-    d = GaiaCore().parse(load_fixture("gaia_core", "HD_209458"), ctx)
+    d = GaiaCoreDr3().parse(load_fixture("gaia_core_dr3", "HD_209458"), ctx)
     assert d["source_id"] == "1779546757669063552" and d["phot_variable_flag"] == "VARIABLE"
     assert 20.6 < d["parallax"] < 20.9 and 0.9 < d["ruwe"] < 1.1
     assert 5900 < d["ap"]["teff_gspphot"] < 6100 and 5900 < d["ap"]["teff_gspspec"] < 6150
@@ -47,7 +47,7 @@ def test_core_hd209458(ctx):
 
 
 def test_core_no_rows(ctx):
-    assert GaiaCore().parse([], ctx) is None
+    assert GaiaCoreDr3().parse([], ctx) is None
 
 
 def test_neighbors_include_target(ctx):
@@ -71,5 +71,10 @@ def test_cone_adql():
 
 
 def test_toi700_dr2_differs(ctx):
-    d = GaiaCore().parse(load_fixture("gaia_core", "TOI-700"), ctx)
+    d = GaiaCoreDr3().parse(load_fixture("gaia_core_dr3", "TOI-700"), ctx)
     assert d["source_id"] == "5284517766615850752"
+
+
+def test_core_dr3_kept(ctx):
+    d = GaiaCoreDr3().parse(load_fixture("gaia_core_dr3", "HD_209458"), ctx)
+    assert d["source_id"] == "1779546757669063552" and "r_med_photogeo" in d["distance"]
