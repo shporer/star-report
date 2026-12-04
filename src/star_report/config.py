@@ -125,6 +125,7 @@ class PlotsConfig(_Section):
     sky_survey: str
     sky_fallback_survey: str
     neighbor_max_delta_g: float
+    gaia_rv_range_pad: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     tess_pixel_arcsec: float
     cmd_background_rows: int
     cmd_background_timeout_s: Seconds

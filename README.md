@@ -27,7 +27,8 @@ sit on top of the data.
 - Observation inventory: MAST, TESS sector pointing, ESO, Keck KOA, HARPS RV bank, APOGEE, LAMOST.
 - Plots: color-magnitude diagram on a Gaia background, TESS light curve and periodogram, a
   phase-folded light curve when a period is significant (false-alarm probability < 0.1%) and recurs
-  as the top peak in at least two sectors, and a sky image with neighbors marked. The light-curve
+  as the top peak in at least two sectors, a sky image with neighbors marked, and the Gaia DR4
+  epoch RVs against time. The light-curve
   and folded plots fit their y-axis without isolated single-point outliers
   (`plots.isolated_outlier_sigma`) and say how many points fall outside; transits and eclipses
   always count.
@@ -163,9 +164,12 @@ invalid value is a configuration error (exit code 2).
   archive is back; `data.json` marks the ID with `identity.gaia_dr3_unconfirmed`. Gaia DR4 lives
   in the same archive: when the DR4 match cannot be made, the report keeps the DR3 identity, says
   DR4 could not be checked, and skips the DR4 sources.
-- Gaia DR4 epoch data (light curves, RV and astrometric time series) are summarized from the
-  archive's statistics tables but not plotted: its DataLink service answered HTTP 500 on
-  2026-12-03.
+- Gaia DR4 epoch RVs are plotted (`gaia_rv.png`) from the archive's DataLink service: epochs
+  Gaia marks valid with their errors, invalid ones in grey within the plotted range
+  (`plots.gaia_rv_range_pad`). A star whose epochs are all invalid gets a note instead (TIC
+  415768242: 29 epochs, all invalid, -940 to +1000 km/s). DR4 light curves and astrometric time
+  series are summarized from the statistics tables, not plotted. DataLink answers HTTP 500 to
+  DR4 requests with `DATA_STRUCTURE=INDIVIDUAL` (deprecated); it needs `DATAMODEL_STANDARD`.
 - ADS: the search API does not accept the `object:` field, so the name is first translated through
   ADS's `/v1/objects/query` endpoint and then searched with `doctype:(article OR eprint)`. If the
   translation fails, it searches for the exact phrase in abstracts. Each star gets two search

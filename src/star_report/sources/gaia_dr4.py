@@ -6,6 +6,8 @@ first_derivative_velocity, solution_type), so each table has its own column map 
 
 from __future__ import annotations
 
+import csv
+import io
 from typing import Any
 
 import requests
@@ -13,7 +15,8 @@ import requests
 from star_report.coords import at_gaia_epoch
 from star_report.sources.base import Source, SourceContext, parallel_map, tap_rows
 from star_report.sources.gaia import (
-    _LOOKUP_COLS, TAP_URL, _all_ok, _dicts, _id, _int_id, _norm_lookup, _num, _safe_id)
+    _LOOKUP_COLS, DATALINK_URL, TAP_URL, _all_ok, _dicts, _id, _int_id, _norm_lookup, _num,
+    _safe_id)
 
 _NBH_COLS = "source_id, dr3_source_id, angular_distance, magnitude_difference, probable_match"
 
@@ -421,3 +424,67 @@ class GaiaEpochStats(Source):
         if out["rv"] is not None:
             out["rv"]["n"] = _count(raw["rv"][0].get("num_selected_rv"))
         return out if out["rv"] is not None or out["scan"] is not None else None
+
+
+_EPOCH_RV_PRODUCT = "EPOCH_PARAMETERS_RVS_SINGLE"
+# obs_time_rv is in Gaia time, BJD(TCB) - 2455197.5 d.
+_EPOCH_RV_COLS = ["transit_id", "obs_time_rv", "radial_velocity", "radial_velocity_error",
+                  "rv_validity_flag", "rv_invalid_reason"]
+
+
+class GaiaEpochRv(Source):
+    """The DR4 epoch radial velocities (single-star model), from the archive's DataLink service.
+
+    Invalid epochs are kept and marked: Gaia sets rv_validity_flag false for low signal-to-noise
+    transits (TIC 415768242: all 29, at expected S/N 1-2, spanning -940 to +1000 km/s).
+    """
+    name = "gaia_epoch_rv"
+    group = "gaia"
+    service = "Gaia DR4 (ESA DataLink)"
+    catalog_version = "Gaia DR4"
+    needs = ("gaia_dr4_id",)
+
+    def query(self, ctx: SourceContext) -> dict:
+        return {"release": "dr4", "source_id": ctx.identity.gaia_dr4_id,
+                "product": _EPOCH_RV_PRODUCT}
+
+    def fetch(self, ctx: SourceContext) -> Any:
+        sid = _safe_id(ctx.identity.gaia_dr4_id)
+        if sid is None:
+            return []
+        params = {"ID": f"Gaia DR4 {sid}", "RELEASE": "Gaia DR4",
+                  "RETRIEVAL_TYPE": _EPOCH_RV_PRODUCT, "DATA_STRUCTURE": "DATAMODEL_STANDARD",
+                  "FORMAT": "csv", "VALID_DATA": "false"}
+        resp = ctx.session.get(DATALINK_URL, params=params, timeout=self.timeout_s(ctx.config))
+        resp.raise_for_status()
+        if "csv" not in resp.headers.get("Content-Type", "csv"):  # an HTML maintenance page
+            raise ValueError(f"DataLink answered {resp.headers.get('Content-Type')}, not CSV")
+        # A star without epoch RVs gets HTTP 200 and an empty body.
+        return [{c: row.get(c) for c in _EPOCH_RV_COLS}
+                for row in csv.DictReader(io.StringIO(resp.text))]
+
+    def parse(self, raw: Any, ctx: SourceContext) -> dict | None:
+        epochs = []
+        for row in _dicts(raw):
+            t, rv = _finite(row.get("obs_time_rv")), _finite(row.get("radial_velocity"))
+            if t is None or rv is None:
+                continue
+            err = _finite(row.get("radial_velocity_error"))
+            flag = row.get("rv_validity_flag")
+            epochs.append({"t": t, "rv": rv, "err": err if err is not None and err > 0 else None,
+                           "valid": flag is True or str(flag).strip().lower() == "true"})
+        if not epochs:
+            return None
+        epochs.sort(key=lambda e: e["t"])
+        return {"epochs": epochs, "n": len(epochs), "n_valid": sum(e["valid"] for e in epochs)}
+
+
+def _finite(value: Any) -> float | None:
+    """A finite float from a number or a numeric string (DataLink's CSV), else None."""
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            return None
+    number = _num(value)
+    return number if number is not None and abs(number) != float("inf") else None

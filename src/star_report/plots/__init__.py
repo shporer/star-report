@@ -14,7 +14,7 @@ from star_report.cache import Cache  # noqa: E402
 from star_report.config import Config  # noqa: E402
 from star_report.coords import at_gaia_epoch  # noqa: E402
 from star_report.models import Report  # noqa: E402
-from star_report.plots import cmd, lightcurve, sky  # noqa: E402
+from star_report.plots import cmd, gaia_rv, lightcurve, sky  # noqa: E402
 from star_report.sources.base import make_session  # noqa: E402
 
 log = logging.getLogger("star_report.plots")
@@ -70,9 +70,19 @@ def _plot_sky(report, path, cfg, cache, session):
     return sky.plot_sky(image, wcs, target, neighbors, cfg, label, path), note
 
 
+def _plot_gaia_rv(report, path, cfg, cache, session):
+    """Gaia DR4 epoch RVs; nothing (no plot, no note) when the star has none or the source failed,
+    which the source list already reports."""
+    res = report.results.get("gaia_epoch_rv")
+    if res is None or res.status != "ok" or not isinstance(res.data, dict):
+        return None, None
+    return gaia_rv.plot_epoch_rv(res.data, report.identity.main_name, path,
+                                 cfg.plots.gaia_rv_range_pad)
+
+
 # Report order.
 PLOTTERS: dict[str, Plotter] = {"cmd": _plot_cmd, "lightcurve": _plot_lightcurve,
-                                "sky": _plot_sky}
+                                "sky": _plot_sky, "gaia_rv": _plot_gaia_rv}
 
 
 def make_plots(report: Report, plots_dir: Path, cfg: Config,
