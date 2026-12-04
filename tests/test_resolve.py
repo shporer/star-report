@@ -164,6 +164,33 @@ def test_tic_by_gaia_dr2_prefers_unflagged_entry(rcfg):
     assert ident.tic_id == 2 and ident.warnings == []
 
 
+def _no_simbad_tic_sky() -> FakeLookup:
+    """Foo without a TIC ID in SIMBAD, so the TIC is found through Gaia DR2 10."""
+    sky = foo_sky()
+    sky.simbad_objects = [simbad_obj("Foo", ids=["Gaia DR3 11", "Gaia DR2 10"])]
+    return sky
+
+
+def test_tic_from_cone_by_gaia_dr2_without_the_slow_query(rcfg):
+    # MAST's TIC query by GAIA column took 140 s on 2026-12-04 (the lookup times out at 30 s);
+    # a 5″ cone answered in 0.2 s with the same entry.
+    sky = _no_simbad_tic_sky()
+    sky.tic_rows[3] = tic_row(3, ra=RA + 1e-4, GAIA="99")  # nearer neighbour, other Gaia source
+    sky.tic_rows[1]["ra"] = RA + 5e-4
+    sky.errors["tic_by_gaia_dr2"] = TimeoutError("timed out after 30 s")
+    ident = resolve(parse_target("Foo"), sky, rcfg)
+    assert ident.tic_id == 1 and ident.warnings == []
+    assert "tic_by_gaia_dr2" not in sky.calls and sky.calls.count("tic_cone") == 1
+
+
+def test_tic_cone_without_dr2_match_falls_back_to_the_gaia_dr2_query(rcfg):
+    sky = _no_simbad_tic_sky()
+    sky.tic_rows[1]["ra"] = RA + 0.01  # 34″ away: outside the cone
+    ident = resolve(parse_target("Foo"), sky, rcfg)
+    assert ident.tic_id == 1 and sky.calls.count("tic_cone") == 1
+    assert "tic_by_gaia_dr2" in sky.calls
+
+
 def test_other_ids_from_simbad(rcfg):
     sky = foo_sky()
     sky.simbad_objects[0]["ids"] += [

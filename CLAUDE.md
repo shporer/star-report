@@ -104,6 +104,9 @@ keys and is deep-merged over the defaults.
   `--refresh` until 2026-11-11 (TOI-700's VSX entry read "no data found").
 - Resolver lookups run through `call_with_timeout` (`sources.timeout_s`): astroquery's MAST catalog
   client sets no socket timeout, so a silent server would otherwise hang identification.
+- Without a TIC ID in SIMBAD, the TIC entry is the one in the match-radius cone with the star's
+  Gaia DR2 ID; the TIC query by `GAIA` runs only if the cone has none. On 2026-12-04 that query
+  took 140 s (the cone 0.2 s), so four white dwarfs given as Gaia DR3 IDs got no TIC at all.
 - Gaia archive outages. When `gaia_by_id` fails (not "no such source") for the DR3 ID SIMBAD lists,
   the resolver keeps it with `StarIdentity.gaia_dr3_unconfirmed`, and one warning built by
   `_gaia_outage_warning` replaces the generic W6 for Gaia (kept ID, position source, checks not
