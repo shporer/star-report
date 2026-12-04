@@ -630,14 +630,15 @@ def test_dr4_input_gives_the_split_warning(rcfg):
 
 
 def test_dr4_input_whose_dr3_row_lists_other_sources_only(rcfg):
-    """A DR3 row found another way (not DR4's probable match) gives no split warning."""
+    """DR4 44 has no probable DR3 match, so the DR3 source near it is not used, and no split
+    warning is given (until the final review, the DR3 cone gave it DR3 33 without any check)."""
     sky = FakeLookup(simbad_objects=[simbad_obj("Gaia DR4 44", ids=["Gaia DR3 33"])],
                      gaia_rows={"33": gaia_row("33")},
                      gaia_dr4_rows={"44": gaia_dr4_row("44")},
                      dr4_neighbourhood=[dr4_nb("45", "33", 452.0, 3.33, True),
                                         dr4_nb("46", "33", 900.0, 4.0, False)])
     ident = resolve(parse_target("Gaia DR4 44"), sky, rcfg)
-    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", "33")
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", None)
     assert not any("sources in Gaia DR4" in w for w in ident.warnings)
 
 
@@ -686,3 +687,14 @@ def test_close_pair_uses_dr4(rcfg):
                      dr4_neighbourhood=[dr4_nb("44", "33", 1.0, 0.0, True)])
     ident = resolve(parse_target("Gaia DR3 33"), sky, rcfg)
     assert "2 Gaia DR4 sources lie within 2″ with ΔG < 3; the match may be ambiguous." in ident.warnings
+
+
+def test_dr4_input_of_a_split_secondary_gets_no_dr3_id(rcfg):
+    """Gaia DR4 45 is not DR3 33's probable match: the DR3 cone must not hand it DR3 33."""
+    ident = resolve(parse_target("Gaia DR4 45"), dr4_sky(SPLIT), rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("45", None)
+    assert ident.main_name == "Gaia DR4 45"
+    assert not any("sources in Gaia DR4" in w for w in ident.warnings)
+    assert ("Gaia DR3 has no probable match for Gaia DR4 45; the nearest DR3 source is "
+            "Gaia DR3 33 at 0.45″.") in ident.warnings
+

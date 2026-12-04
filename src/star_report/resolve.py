@@ -626,10 +626,9 @@ class _Resolution:
     def _find_gaia(self) -> None:
         if self.gaia is not None:
             return
-        if self.dr4 is not None:  # a Gaia DR4 input
-            self.gaia = self._dr3_from_dr4()
-            if self.gaia is not None:
-                return
+        if self.dr4 is not None:  # a Gaia DR4 input: DR3 only through its probable match, since
+            self.gaia = self._dr3_from_dr4()  # the DR3 cone has no brightness to check against
+            return
         dr3_id = _simbad_xid(self.simbad, "Gaia DR3")
         if dr3_id:
             self.gaia = self._ask("gaia_by_id", dr3_id=dr3_id)
@@ -680,8 +679,16 @@ class _Resolution:
 
     def _dr3_from_dr4(self) -> dict | None:
         """The Gaia DR3 row of the DR4 source's probable dr3_neighbourhood match."""
-        best = _probable(self._ask("gaia_dr3_from_dr4", dr4_id=self._dr4_id))
-        return None if best is None else self._ask("gaia_by_id", dr3_id=best["dr3_source_id"])
+        rows = self._ask("gaia_dr3_from_dr4", dr4_id=self._dr4_id)
+        best = _probable(rows)
+        if best is None:
+            if (nearest := _closest(rows)) is not None:
+                self.warnings.append(
+                    f"Gaia DR3 has no probable match for Gaia DR4 {self._dr4_id}; the nearest DR3 "
+                    f"source is Gaia DR3 {nearest['dr3_source_id']} at "
+                    f"{_arcsec_text(nearest.get('angular_distance'))}.")
+            return None
+        return self._ask("gaia_by_id", dr3_id=best["dr3_source_id"])
 
     def _warn_dr3_split(self, rows: list[dict], target: str) -> None:
         """DR4 lists more sources for the DR3 one: DR3 merged them (a close companion).
