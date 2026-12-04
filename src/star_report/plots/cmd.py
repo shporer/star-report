@@ -1,7 +1,10 @@
-"""Color-magnitude diagram: a Gaia DR4 background sample with the target marked.
+"""Color-magnitude diagram: a Gaia DR3 background sample with the target marked.
 
 The background ships with the package (data/cmd_background.csv.gz), so the CMD needs no network.
 scripts/make_cmd_background.py rebuilds that file from the Gaia archive with BACKGROUND_ADQL.
+The background stays DR3 until a DR4 rebuild succeeds: the archive aborted that asynchronous job
+twice on 2026-12-03 (the same query on DR3 too). Switching means gaiadr4 in BACKGROUND_ADQL,
+BACKGROUND_LABEL and the notes below, and a rebuilt file.
 """
 
 from __future__ import annotations
@@ -23,11 +26,12 @@ from star_report.sources.base import records
 
 BACKGROUND_ADQL = (
     "SELECT TOP {n} bp_rp, phot_g_mean_mag + 5*LOG10(parallax) - 10 AS abs_g "
-    "FROM gaiadr4.gaia_source WHERE parallax > 10 AND parallax_over_error > 10 "
+    "FROM gaiadr3.gaia_source WHERE parallax > 10 AND parallax_over_error > 10 "
     "AND ruwe < 1.4 AND phot_bp_mean_flux_over_error > 20 "
     "AND phot_rp_mean_flux_over_error > 20 ORDER BY random_index"
 )
 BACKGROUND_FILE = "cmd_background.csv.gz"  # in the package's data/ folder
+BACKGROUND_LABEL = "Gaia DR3 stars within 100 pc"
 
 
 def _run_async(session, adql: str) -> list[dict]:
@@ -36,7 +40,7 @@ def _run_async(session, adql: str) -> list[dict]:
 
 
 def query_background(session, n: int) -> list[list[float]]:
-    """[BP-RP, M_G] for n Gaia DR4 stars within 100 pc, from the archive (BACKGROUND_ADQL)."""
+    """[BP-RP, M_G] for n Gaia stars within 100 pc, from the archive (BACKGROUND_ADQL)."""
     rows = _run_async(session, BACKGROUND_ADQL.format(n=int(n)))
     return [[r["bp_rp"], r["abs_g"]] for r in rows
             if r.get("bp_rp") is not None and r.get("abs_g") is not None]
@@ -96,9 +100,9 @@ TIC_DR2_PARALLAX = "gaia2"  # the TIC's PARflag for a Gaia DR2 parallax
 TIC_LABEL = "Gaia DR2 values from TIC v8.2"
 TIC_NOTE = ("The target is placed from its TIC v8.2 values (Gaia DR2 G, BP and RP magnitudes and "
             "parallax), because this report has no Gaia DR4 or DR3 data for it. The background "
-            "is Gaia DR4; DR2 and DR4 magnitudes can differ by a few hundredths of a magnitude.")
+            "is Gaia DR3; DR2 and DR3 magnitudes can differ by a few hundredths of a magnitude.")
 DR3_NOTE = ("The target is placed from its Gaia DR3 values, because this report has no Gaia DR4 "
-            "parallax for it. The background is Gaia DR4.")
+            "parallax for it. The background is Gaia DR3.")
 NO_PARALLAX_NOTE = "No Gaia parallax for the target; only the background is shown."
 NO_DATA_NOTE = ("No Gaia DR4 or DR3 data for the target in this report, and no Gaia DR2 values "
                 "in the TIC to place it; only the background is shown.")
@@ -129,7 +133,7 @@ def plot_cmd(background: list[list[float]], target: tuple[float, float] | None,
         if background:
             ax.scatter([p[0] for p in background], [p[1] for p in background],
                        s=3, c="0.6", alpha=0.5, linewidths=0, rasterized=True,
-                       label="Gaia DR4 stars within 100 pc")
+                       label=BACKGROUND_LABEL)
         if target is not None and from_tic:
             ax.scatter([target[0]], [target[1]], marker="*", s=320, facecolors="none",
                        edgecolors="red", linewidths=1.6, zorder=5, label=f"{label} ({TIC_LABEL})")

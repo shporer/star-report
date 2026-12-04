@@ -157,7 +157,7 @@ def test_cmd_falls_back_to_dr3(tmp_path, monkeypatch):
                                   tmp_path)
     assert args[1] == pytest.approx((0.8, 3.4949), abs=1e-4) and note == cmd.DR3_NOTE
     assert note == ("The target is placed from its Gaia DR3 values, because this report has no "
-                    "Gaia DR4 parallax for it. The background is Gaia DR4.")
+                    "Gaia DR4 parallax for it. The background is Gaia DR3.")
 
 
 def test_cmd_plotter_does_not_override_gaia_rows_without_parallax(tmp_path, monkeypatch):
@@ -184,8 +184,13 @@ def test_cmd_plotter_says_why_when_nothing_places_the_star(tmp_path, monkeypatch
     assert kw.get("empty_title") == "Target not placed: no Gaia or TIC values"
 
 
-def test_background_is_dr4():
-    assert "FROM gaiadr4.gaia_source" in cmd.BACKGROUND_ADQL
+def test_background_is_dr3_until_rebuilt():
+    # the DR4 rebuild was aborted by the archive twice on 2026-12-03: the bundled file is DR3,
+    # so the query, label and notes say DR3
+    assert "FROM gaiadr3.gaia_source" in cmd.BACKGROUND_ADQL
+    assert cmd.BACKGROUND_LABEL == "Gaia DR3 stars within 100 pc"
+    assert cmd.TIC_NOTE.endswith("The background is Gaia DR3; DR2 and DR3 magnitudes can differ "
+                                 "by a few hundredths of a magnitude.")
     assert len(cmd.load_background()) == 50000
 
 
