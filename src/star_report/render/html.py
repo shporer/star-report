@@ -11,7 +11,9 @@ from pathlib import Path
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup, escape
 
-from star_report.derive import display_name, gaia_dr3_label, header_line, toi_source
+from star_report.derive import (
+    display_name, gaia_dr3_label, gaia_dr4_label, gaia_dr4_variability_lines,
+    gaia_epoch_data_line, header_line, toi_source)
 from star_report.models import BIBCODE_PART_RE, CITATION_RE, Report
 
 STATUS_LABELS = {
@@ -68,7 +70,8 @@ def sexagesimal(ra: float, dec: float) -> tuple[str, str]:
     return f"{hh:02d}h {mm:02d}m {ss:05.2f}s", f"{sign}{dd:02d}° {dm:02d}′ {ds:04.1f}″"
 
 
-_EPOCH_LABELS = {"gaia_dr3": "Gaia DR3", "simbad": "SIMBAD", "tic": "TIC"}
+_EPOCH_LABELS = {"gaia_dr4": "Gaia DR4", "gaia_dr3": "Gaia DR3", "simbad": "SIMBAD",
+                 "tic": "TIC"}
 
 
 def epoch_label(report: Report) -> str:
@@ -118,6 +121,8 @@ def render_html(report: Report, base_dir: Path, for_print: bool = False,
     ids: list[tuple[str, str]] = []
     if ident.tic_id is not None:
         ids.append(("TIC", f"TIC {ident.tic_id}"))
+    if label := gaia_dr4_label(ident):
+        ids.append(("Gaia DR4", label))
     if label := gaia_dr3_label(ident):
         ids.append(("Gaia DR3", label))
     for key in ("HD", "HIP"):
@@ -135,6 +140,8 @@ def render_html(report: Report, base_dir: Path, for_print: bool = False,
         dec_s=dec_s,
         epoch=_epoch_text(report),
         description=header_line(report.results, report.parameters),
+        gaia_dr4_lines=gaia_dr4_variability_lines(report.results),
+        gaia_epoch_line=gaia_epoch_data_line(report.results),
         plot_images=_embed_plots(report, base_dir),
         generated=report.generated.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         for_print=for_print,

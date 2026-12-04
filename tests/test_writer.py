@@ -656,3 +656,22 @@ def test_fact_sheet_lists_unchecked_keck_instruments_only_when_some_failed():
     partial = report.model_copy(update={"results": {**report.results, "koa": koa}})
     spectra = build_fact_sheet(partial)["inventory"]["spectra"]
     assert spectra["koa_not_checked"] == ["nirc2", "mosfire"]
+
+
+
+def test_fact_sheet_identifiers():
+    report = make_report()
+    ident = report.identity.model_copy(update={"gaia_dr4_id": "44", "gaia_dr3_id": "33"})
+    facts = build_fact_sheet(report.model_copy(update={"identity": ident}))
+    assert list(facts["identifiers"])[:4] == ["main_name", "TIC", "Gaia DR4", "Gaia DR3"]
+    assert facts["identifiers"]["Gaia DR4"] == "44" and facts["identifiers"]["Gaia DR3"] == "33"
+
+
+@pytest.mark.parametrize("level,listed", [(3, True), (0, False), (None, False)])
+def test_fact_sheet_gaia_rvs_from_epoch_flag(level, listed):
+    report = make_report()
+    results = dict(report.results)
+    results["gaia_core"] = results["gaia_core"].model_copy(
+        update={"data": {**results["gaia_core"].data, "has_epoch_rvs": level}})
+    facts = build_fact_sheet(report.model_copy(update={"results": results}))
+    assert ("gaia_rvs" in facts["inventory"]["spectra"]) is listed

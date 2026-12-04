@@ -86,15 +86,40 @@
 
 <section id="binarity">
 <h2>Binarity</h2>
-{% set ruwe = gaia.data.ruwe if gaia is not none and gaia.status == "ok" and gaia.data is mapping else none %}
-{% if ruwe is not none %}<p>Gaia DR3 RUWE: {{ "%.2f"|format(ruwe) }}</p>{% endif %}
+{% set gaia_ok = gaia is not none and gaia.status == "ok" and gaia.data is mapping %}
+{% set dr3 = report.results.get("gaia_core_dr3") %}
+{% set dr3_ok = dr3 is not none and dr3.status == "ok" and dr3.data is mapping %}
+{% if gaia_ok %}{% if gaia.data.ruwe is number %}<p>Gaia DR4 RUWE: {{ "%.2f"|format(gaia.data.ruwe) }}</p>
+{% elif gaia.data.astrometry_origin %}<p>Gaia DR4 gives no RUWE: its astrometry comes from {{ gaia.data.astrometry_origin }}.</p>
+{% else %}<p>Gaia DR4 gives no RUWE.</p>
+{% endif %}{% endif %}
+{% if dr3_ok and dr3.data.ruwe is number %}<p>Gaia DR3 RUWE: {{ "%.2f"|format(dr3.data.ruwe) }}</p>{% endif %}
 {{ status_note("gaia_nss") }}
 {% call(data) rows("gaia_nss") %}
 {% set orbits = data | selectattr("kind", "equalto", "orbit") | list %}
 {% set accels = data | selectattr("kind", "equalto", "acceleration") | list %}
 {% set trends = data | selectattr("kind", "equalto", "trend") | list %}
+{% set pairs = data | selectattr("kind", "equalto", "resolved_pair") | list %}
+{% set rvs_orbits = data | selectattr("kind", "equalto", "rvs_orbit") | list %}
+{% set masses = data | selectattr("kind", "equalto", "masses") | list %}
+{% set exoplanets = data | selectattr("kind", "equalto", "exoplanet") | list %}
+{% set nb = report.results.get("gaia_neighbors") %}
+{% set nb_rows = nb.data | select("mapping") | list if nb is not none and nb.status == "ok" and nb.data is sequence and nb.data is not string else [] %}
+{% if pairs %}
+<h3>Gaia DR4 resolved pairs</h3>
+<table>
+<thead><tr><th>Secondary (Gaia DR4)</th><th>Separation (&Prime;)</th><th>Separation (au)</th><th>PA (deg)</th><th>ΔG</th><th>Parallax (mas)</th><th>Type</th></tr></thead>
+<tbody>
+{% for r in pairs %}
+{% set match = nb_rows | selectattr("source_id", "equalto", r.secondary_id) | list if r.secondary_id else [] %}
+{% set dg = match[0].delta_g if match else none %}
+<tr><td>{{ r.secondary_id or "" }}</td><td class="num">{{ "%.3f"|format(r.sep_mas / 1000) if r.sep_mas is not none else "" }}</td><td class="num">{{ "%.0f"|format(r.sep_au) if r.sep_au is not none else "" }}</td><td class="num">{{ "%.0f"|format(r.pa_deg) if r.pa_deg is not none else "" }}</td><td class="num">{{ "%.2f"|format(dg) if dg is number else "" }}</td><td class="num">{{ fmt_cell(r.parallax, r.parallax_err, 3) }}</td><td>{{ r.type or "" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
 {% if orbits %}
-<h3>Gaia DR3 non-single-star orbits</h3>
+<h3>Gaia DR4 non-single-star orbits</h3>
 <table>
 <thead><tr><th>Type</th><th>Period (d)</th><th>Eccentricity</th><th>K1 (km/s)</th><th>Inclination (deg)</th><th>Mass ratio</th></tr></thead>
 <tbody>
@@ -105,7 +130,7 @@
 </table>
 {% endif %}
 {% if accels %}
-<h3>Gaia DR3 astrometric accelerations</h3>
+<h3>Gaia DR4 astrometric accelerations</h3>
 <table>
 <thead><tr><th>Type</th><th>Accel. RA (mas/yr²)</th><th>Accel. Dec (mas/yr²)</th><th>d/dt accel. RA (mas/yr³)</th><th>d/dt accel. Dec (mas/yr³)</th><th>Significance</th></tr></thead>
 <tbody>
@@ -116,12 +141,45 @@
 </table>
 {% endif %}
 {% if trends %}
-<h3>Gaia DR3 RV trends</h3>
+<h3>Gaia DR4 RV trends</h3>
 <table>
 <thead><tr><th>Type</th><th>Mean RV (km/s)</th><th>dRV/dt (km/s/d)</th><th>d²RV/dt² (km/s/d²)</th></tr></thead>
 <tbody>
 {% for r in trends %}
 <tr><td>{{ r.type or "" }}</td><td class="num">{{ fmt_cell(r.mean_velocity, r.mean_velocity_err, 2) }}</td><td class="num">{{ fmt_cell(r.first_deriv_velocity, r.first_deriv_velocity_err, 4) }}</td><td class="num">{{ fmt_cell(r.second_deriv_velocity, r.second_deriv_velocity_err, 6) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if rvs_orbits %}
+<h3>Gaia DR4 RVS orbits</h3>
+<table>
+<thead><tr><th>Period (d)</th><th>Eccentricity</th><th>K1 (km/s)</th></tr></thead>
+<tbody>
+{% for r in rvs_orbits %}
+<tr><td class="num">{{ fmt_cell(r.period_d, r.period_err, 3) }}</td><td class="num">{{ "%.3f"|format(r.ecc) if r.ecc is not none else "" }}</td><td class="num">{{ "%.2f"|format(r.k1_kms) if r.k1_kms is not none else "" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if masses %}
+<h3>Gaia DR4 companion masses</h3>
+<table>
+<thead><tr><th>M1 (M☉)</th><th>M2 (M☉)</th></tr></thead>
+<tbody>
+{% for r in masses %}
+<tr>{% for m in ("m1", "m2") %}{% set v, lo, hi = r[m], r[m ~ "_lower"], r[m ~ "_upper"] %}<td class="num">{% if v is not none %}{{ "%.3f"|format(v) }}{% if lo is not none and hi is not none %} ({{ "%.3f"|format(lo) }}–{{ "%.3f"|format(hi) }}){% endif %}{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if exoplanets %}
+<h3>Gaia DR4 exoplanet candidates</h3>
+<table>
+<thead><tr><th>Candidate</th><th>Confirmed</th><th>Known system</th><th>Solution type</th><th>Origin</th></tr></thead>
+<tbody>
+{% for r in exoplanets %}
+<tr><td>{{ r.candidate_id or "" }}</td><td>{{ r.confirmed_id or "" }}</td><td>{{ r.known_system or "" }}</td><td>{{ r.type or "" }}</td><td>{{ r.origin or "" }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -169,7 +227,7 @@
 <h2>Variability</h2>
 {{ status_note("gaia_vari") }}
 {% if vari_ok and vari.data.classes %}
-<h3>Gaia DR3 variability classes</h3>
+<h3>Gaia DR4 variability classes</h3>
 <table>
 <thead><tr><th>Classifier</th><th>Class</th><th>Score</th></tr></thead>
 <tbody>
@@ -180,7 +238,7 @@
 </table>
 {% endif %}
 {% if vari_ok and vari.data.periods %}
-<h3>Gaia DR3 variability periods</h3>
+<h3>Gaia DR4 variability periods</h3>
 <table>
 <thead><tr><th>Type</th><th>Period (d)</th></tr></thead>
 <tbody>
@@ -190,6 +248,11 @@
 </tbody>
 </table>
 {% endif %}
+{% if vari_ok and vari.data.flares %}<p>Gaia DR4 flaring star: {{ vari.data.flares }} flare{{ "s" if vari.data.flares != 1 }}.</p>{% endif %}
+<h3>Gaia DR4 variability</h3>
+{{ status_note("gaia_epoch_stats") }}
+{% for line in gaia_dr4_lines %}<p>{{ line }}</p>
+{% endfor %}
 {{ status_note("vsx") }}
 {% call(data) rows("vsx") %}
 <h3>AAVSO VSX</h3>

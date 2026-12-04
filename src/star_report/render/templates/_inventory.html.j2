@@ -113,7 +113,7 @@
 <p>LAMOST DR11: {{ lamost.n_spectra }} low-resolution spectra{% if lamost.last_obs %}, last observed {{ lamost.last_obs }}{% endif %}{% if lamost.teff is number %}; best S/N: Teff {{ "%.0f"|format(lamost.teff) }} K{% endif %}{% if lamost.logg is number %}, log g {{ "%.2f"|format(lamost.logg) }}{% endif %}{% if lamost.feh is number %}, [Fe/H] {{ "%.2f"|format(lamost.feh) }}{% endif %}.</p>
 {% endif %}
 {{ status_note("gaia_core") }}
-{% if gaia %}<p>Gaia RVS spectrum: {{ "available" if gaia.has_rvs else "not available" }}.</p>{% endif %}
+{% if gaia_epoch_line %}<p>{{ gaia_epoch_line }}</p>{% endif %}
 
 <h3>ExoFOP follow-up</h3>
 {{ status_note("exofop") }}

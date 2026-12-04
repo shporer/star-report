@@ -215,13 +215,13 @@ _ACCEL_HEADERS = ["Type", "Accel. RA (mas/yr²)", "Accel. Dec (mas/yr²)",
 
 def test_binarity_puts_each_nss_kind_in_its_own_table(tmp_path):
     tables = _tables(_binarity([_NSS_ORBIT, _NSS_ACCEL, _NSS_TREND], tmp_path))
-    assert tables["Gaia DR3 non-single-star orbits"] == [{
+    assert tables["Gaia DR4 non-single-star orbits"] == [{
         "Type": "SB1", "Period (d)": "3.164", "Eccentricity": "0.091", "K1 (km/s)": "3.66",
         "Inclination (deg)": "", "Mass ratio": ""}]
-    assert tables["Gaia DR3 astrometric accelerations"] == [dict(zip(_ACCEL_HEADERS, [
+    assert tables["Gaia DR4 astrometric accelerations"] == [dict(zip(_ACCEL_HEADERS, [
         "Acceleration9", "0.250 ± 0.069", "-0.834 ± 0.029", "-9.82 ± 0.29", "-0.64 ± 0.11",
         "34.1"]))]
-    assert tables["Gaia DR3 RV trends"] == [{
+    assert tables["Gaia DR4 RV trends"] == [{
         "Type": "SecondDegreeTrendSB1", "Mean RV (km/s)": "-14.17 ± 1.69",
         "dRV/dt (km/s/d)": "0.0038 ± 0.0070", "d²RV/dt² (km/s/d²)": "0.000032 ± 0.000043"}]
 
@@ -231,9 +231,9 @@ def test_binarity_renders_the_recorded_hd18284_solutions(tmp_path):
     ctx = make_ctx(identity=ref_identity("HD_18284"))
     rows = GaiaNss().parse(load_fixture("gaia_nss", "HD_18284"), ctx)
     tables = _tables(_binarity(rows, tmp_path))
-    assert tables["Gaia DR3 non-single-star orbits"][0]["Period (d)"] == "1591.842"
-    assert "Gaia DR3 astrometric accelerations" not in tables
-    assert "Gaia DR3 RV trends" not in tables
+    assert tables["Gaia DR4 non-single-star orbits"][0]["Period (d)"] == "1591.842"
+    assert "Gaia DR4 astrometric accelerations" not in tables
+    assert "Gaia DR4 RV trends" not in tables
 
 
 def test_binarity_renders_rows_without_values(tmp_path):
@@ -241,8 +241,8 @@ def test_binarity_renders_rows_without_values(tmp_path):
                     "second_deriv_velocity_err": None}
     bare = {k: None for k in _NSS_ACCEL} | {"kind": "acceleration"}
     tables = _tables(_binarity([bare, first_degree], tmp_path))
-    assert tables["Gaia DR3 astrometric accelerations"] == [dict.fromkeys(_ACCEL_HEADERS, "")]
-    assert tables["Gaia DR3 RV trends"] == [{
+    assert tables["Gaia DR4 astrometric accelerations"] == [dict.fromkeys(_ACCEL_HEADERS, "")]
+    assert tables["Gaia DR4 RV trends"] == [{
         "Type": "FirstDegreeTrendSB1", "Mean RV (km/s)": "-14.17 ± 1.69",
         "dRV/dt (km/s/d)": "0.0038 ± 0.0070", "d²RV/dt² (km/s/d²)": ""}]
 
@@ -395,3 +395,98 @@ def test_terminal_llm(tmp_path):
     console = Console(record=True, width=110)
     print_summary(_ads_report(LLMBlock(status="failed", reason="boom")), None, console)
     assert "LLM sections not included: boom" in console.export_text()
+
+
+# ---- Gaia DR4 ----
+
+
+def _section(html, name, end):
+    return html[html.index(f'id="{name}"'):html.index(f'id="{end}"')]
+
+
+def test_parameter_header_has_dr4_and_dr3(tmp_path):
+    html = render_html(make_report(), tmp_path)
+    assert "<th>Gaia DR4</th><th>Gaia DR3</th><th>TIC</th><th>SIMBAD</th>" in html
+
+
+def test_ids_list_dr4_before_dr3(tmp_path):
+    report = make_report("Barnards_star")
+    for text in (render_html(report, tmp_path), _summary(report, tmp_path)):
+        assert (text.index("Gaia DR4 4472832822427129472")
+                < text.index("Gaia DR3 4472832130942575872"))
+
+
+def test_terminal_parameter_columns(tmp_path):
+    text = _summary(make_report(), tmp_path)
+    assert re.search(r"Parameter\s+.\s+Gaia DR4\s+.\s+Gaia DR3\s+.\s+TIC\s+.\s+SIMBAD", text)
+
+
+def test_ruwe_lines(tmp_path):
+    sec = _section(render_html(make_report(), tmp_path), "binarity", "variability")
+    assert "<p>Gaia DR4 RUWE: 1.00</p>" in sec and "<p>Gaia DR3 RUWE: " in sec
+
+
+def test_no_ruwe_note(tmp_path):
+    base = make_report()
+    report = _with(base, gaia_core={"data": {**base.results["gaia_core"].data, "ruwe": None,
+                                             "astrometry_origin": "gaia_source_environment"}})
+    html = render_html(report, tmp_path)
+    assert "Gaia DR4 gives no RUWE: its astrometry comes from gaia_source_environment." in html
+    assert "Gaia DR4 RUWE:" not in html
+
+
+_EPOCH = {"rv": {"n": 16, "ratio": 4.433, "std_kms": 56.8, "range_kms": 198.2, "span_d": 1450.8,
+                 "outlier": 14.2},
+          "scan": {"g_freq": 0.03187, "g_log_fap": -9.31, "g_sde": 11.3, "g_sig": 23.13,
+                   "astro_freq": 0.04368, "astro_log_fap": -9.78, "astro_sig": 16.22}}
+
+
+def test_dr4_variability_block(tmp_path):
+    report = _with(make_report(), gaia_epoch_stats={"status": "ok", "data": _EPOCH})
+    sec = _section(render_html(report, tmp_path), "variability", "inventory")
+    assert "<h3>Gaia DR4 variability</h3>" in sec
+    assert ("RVs: 16 epochs over 1451 d, σ = 56.8 km/s (4.4× the errors), range 198 km/s."
+            in sec)
+    assert "G periodogram peak 31.38 d (log FAP -9.3), scan-direction significance 23.1" in sec
+    assert ("Astrometry: RUWE 1.00; scan-direction significance 16.2; circular-orbit "
+            "periodogram peak 22.89 d (log FAP -9.8).") in sec
+
+
+def test_dr4_variability_block_lines_left_out(tmp_path):
+    report = _with(make_report(), gaia_epoch_stats={"status": "error", "data": None,
+                                                    "error": "HTTP 503"})
+    sec = _section(render_html(report, tmp_path), "variability", "inventory")
+    assert "<h3>Gaia DR4 variability</h3>" in sec and "RVs:" not in sec
+    assert "Astrometry: RUWE 1.00." in sec and "HTTP 503" in sec
+
+
+def test_report_renders_when_dr4_failed(tmp_path):
+    report = _with(make_report(), gaia_core={"status": "error", "data": None})
+    html = render_html(report, tmp_path)
+    assert "Gaia DR3 RUWE" in html and "Gaia DR4 RUWE" not in html
+
+
+def test_new_dr4_binarity_tables(tmp_path):
+    rows = [{"kind": "resolved_pair", "type": "ResolvedPairLinear", "secondary_id": "45",
+             "sep_mas": 451.26, "sep_au": 198.16, "pa_deg": 77.06, "parallax": 2.277,
+             "parallax_err": 0.130},
+            {"kind": "rvs_orbit", "type": None, "period_d": 1597.068, "period_err": 5.565,
+             "ecc": 0.2443, "k1_kms": 6.0725},
+            {"kind": "masses", "type": None, "m1": 0.916, "m1_lower": 0.867, "m1_upper": 0.967,
+             "m2": 0.406, "m2_lower": 0.391, "m2_upper": 0.420},
+            {"kind": "exoplanet", "type": "DR3 planetary transit", "candidate_id": "Gaia-TROI-00104",
+             "confirmed_id": None, "known_system": "HD209458", "origin": "Gaia DR3"}]
+    report = _with(make_report(), gaia_nss={"status": "ok", "data": rows},
+                   gaia_neighbors={"status": "ok", "data": [{"source_id": "45", "delta_g": 3.32}]})
+    tables = _tables(_section(render_html(report, tmp_path), "binarity", "variability"))
+    assert tables["Gaia DR4 resolved pairs"] == [{
+        "Secondary (Gaia DR4)": "45", "Separation (&Prime;)": "0.451", "Separation (au)": "198",
+        "PA (deg)": "77", "ΔG": "3.32", "Parallax (mas)": "2.277 ± 0.130",
+        "Type": "ResolvedPairLinear"}]
+    assert tables["Gaia DR4 RVS orbits"] == [{"Period (d)": "1597.068 ± 5.565",
+                                              "Eccentricity": "0.244", "K1 (km/s)": "6.07"}]
+    assert tables["Gaia DR4 companion masses"] == [{"M1 (M☉)": "0.916 (0.867–0.967)",
+                                                    "M2 (M☉)": "0.406 (0.391–0.420)"}]
+    assert tables["Gaia DR4 exoplanet candidates"] == [{
+        "Candidate": "Gaia-TROI-00104", "Confirmed": "", "Known system": "HD209458",
+        "Solution type": "DR3 planetary transit", "Origin": "Gaia DR3"}]

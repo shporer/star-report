@@ -184,3 +184,26 @@ def test_terminal_marks_a_partial_koa_answer():
     data = next(ln for ln in lines if ln.startswith("Data:"))
     assert "KOA 5 (nirc2, mosfire not checked)" in data
     assert any(ln.startswith("! koa  ok (nirc2, mosfire not checked)") for ln in lines)
+
+
+
+def _epoch_flags(**flags):
+    report = make_report()
+    results = dict(report.results)
+    results["gaia_core"] = results["gaia_core"].model_copy(
+        update={"data": {**results["gaia_core"].data, **flags}})
+    return report.model_copy(update={"results": results})
+
+
+def test_inventory_epoch_line(tmp_path):
+    report = _epoch_flags(has_epoch_photometry=True, has_epoch_astrometry=False,
+                          has_epoch_rv=True, has_epoch_rvs=0)
+    sec = render_html(report, tmp_path)
+    assert "Gaia DR4 epoch data: photometry, RVs." in sec and "Gaia RVS spectrum" not in sec
+    report = _epoch_flags(has_epoch_photometry=False, has_epoch_astrometry=None,
+                          has_epoch_rv=False, has_epoch_rvs=0)
+    assert "Gaia DR4 epoch data: none." in render_html(report, tmp_path)
+    report = _epoch_flags(has_epoch_photometry=True, has_epoch_astrometry=True,
+                          has_epoch_rv=True, has_epoch_rvs=2)
+    assert ("Gaia DR4 epoch data: photometry, astrometry, RVs, RVS spectra."
+            in render_html(report, tmp_path))
