@@ -1,0 +1,234 @@
+[
+ {
+  "obs_time_rv": "1815.5737350789163",
+  "radial_velocity": "-59.565495",
+  "radial_velocity_error": "12.604437",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "23154155250663667"
+ },
+ {
+  "obs_time_rv": "2347.625554338333",
+  "radial_velocity": "-11.167619",
+  "radial_velocity_error": "10.417487",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "52574358104195451"
+ },
+ {
+  "obs_time_rv": "2565.418085146417",
+  "radial_velocity": "",
+  "radial_velocity_error": "",
+  "rv_invalid_reason": "2048",
+  "rv_validity_flag": "false",
+  "transit_id": "64617636706271748"
+ },
+ {
+  "obs_time_rv": "2565.492086943576",
+  "radial_velocity": "-550.9333",
+  "radial_velocity_error": "12.020573",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "64621728993691395"
+ },
+ {
+  "obs_time_rv": "2746.4782237149325",
+  "radial_velocity": "507.95694",
+  "radial_velocity_error": "29.612429",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "74629155260356101"
+ },
+ {
+  "obs_time_rv": "2844.3220601411476",
+  "radial_velocity": "658.1014",
+  "radial_velocity_error": "10.103758",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "80039495184961594"
+ },
+ {
+  "obs_time_rv": "2844.39606239044",
+  "radial_velocity": "-27.970135",
+  "radial_velocity_error": "13.5640335",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "80043587496896395"
+ },
+ {
+  "obs_time_rv": "2852.3998333178665",
+  "radial_velocity": "-39.728573",
+  "radial_velocity_error": "15.681378",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "80486195201754282"
+ },
+ {
+  "obs_time_rv": "2852.5759799981174",
+  "radial_velocity": "",
+  "radial_velocity_error": "",
+  "rv_invalid_reason": "2048",
+  "rv_validity_flag": "false",
+  "transit_id": "80495936060548299"
+ },
+ {
+  "obs_time_rv": "2890.8643618916963",
+  "radial_velocity": "-764.6996",
+  "radial_velocity_error": "11.386932",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "82613318531466975"
+ },
+ {
+  "obs_time_rv": "2927.0896662564955",
+  "radial_velocity": "0.59444547",
+  "radial_velocity_error": "9.877095",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "84616613504283315"
+ },
+ {
+  "obs_time_rv": "2938.020261811722",
+  "radial_velocity": "-16.460917",
+  "radial_velocity_error": "17.331982",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "85221075451541374"
+ },
+ {
+  "obs_time_rv": "2938.09429108362",
+  "radial_velocity": "-163.93669",
+  "radial_velocity_error": "15.751139",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "85225167681156527"
+ },
+ {
+  "obs_time_rv": "3022.3768368770907",
+  "radial_velocity": "-29.139036",
+  "radial_velocity_error": "10.890336",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "89885664590615679"
+ },
+ {
+  "obs_time_rv": "3022.5530048913133",
+  "radial_velocity": "-12.798447",
+  "radial_velocity_error": "10.445145",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "89895405368267474"
+ },
+ {
+  "obs_time_rv": "3022.627045063364",
+  "radial_velocity": "-409.46115",
+  "radial_velocity_error": "16.384293",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "89899497608508266"
+ },
+ {
+  "obs_time_rv": "3022.8031825883663",
+  "radial_velocity": "-21.251308",
+  "radial_velocity_error": "14.992571",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "89909238283661937"
+ },
+ {
+  "obs_time_rv": "3029.0573220436895",
+  "radial_velocity": "68.619156",
+  "radial_velocity_error": "46.94228",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "90255044292670378"
+ },
+ {
+  "obs_time_rv": "3029.307499987905",
+  "radial_velocity": "-16.085941",
+  "radial_velocity_error": "8.992214",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "90268877231904441"
+ },
+ {
+  "obs_time_rv": "3029.3815112292928",
+  "radial_velocity": "",
+  "radial_velocity_error": "",
+  "rv_invalid_reason": "2048",
+  "rv_validity_flag": "false",
+  "transit_id": "90272969494155844"
+ },
+ {
+  "obs_time_rv": "3108.839028494247",
+  "radial_velocity": "-0.7034923",
+  "radial_velocity_error": "12.420321",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "94666270922302381"
+ },
+ {
+  "obs_time_rv": "3120.0949818020795",
+  "radial_velocity": "14.973086",
+  "radial_velocity_error": "6.7983546",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "95288637520664076"
+ },
+ {
+  "obs_time_rv": "3120.271153034932",
+  "radial_velocity": "-42.208214",
+  "radial_velocity_error": "10.062417",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "95298378421531540"
+ },
+ {
+  "obs_time_rv": "3233.1885841329267",
+  "radial_velocity": "16.548557",
+  "radial_velocity_error": "17.788626",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "101542360642543705"
+ },
+ {
+  "obs_time_rv": "3266.337736282083",
+  "radial_velocity": "-181.66315",
+  "radial_velocity_error": "11.468974",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "103375548565185836"
+ },
+ {
+  "obs_time_rv": "3266.411734717117",
+  "radial_velocity": "999.90466",
+  "radial_velocity_error": "12.741972",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "103379640843813758"
+ },
+ {
+  "obs_time_rv": "3393.9214143541735",
+  "radial_velocity": "455.34094",
+  "radial_velocity_error": "14.7013",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "110430571363877644"
+ },
+ {
+  "obs_time_rv": "3394.097611784515",
+  "radial_velocity": "-940.84955",
+  "radial_velocity_error": "14.464597",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "110440312128304504"
+ },
+ {
+  "obs_time_rv": "3599.822494690055",
+  "radial_velocity": "-817.74396",
+  "radial_velocity_error": "17.821175",
+  "rv_invalid_reason": "512",
+  "rv_validity_flag": "false",
+  "transit_id": "121815756484301603"
+ }
+]

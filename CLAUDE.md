@@ -22,7 +22,7 @@ star-report/
 │   ├── derive.py         Parameter comparison, disagreement and quality flags.
 │   ├── writer.py         Claude-written overview and literature summary.
 │   ├── sources/          One module per service, plus base.py and registry.py.
-│   ├── plots/            cmd, lightcurve, sky.
+│   ├── plots/            cmd, lightcurve, sky, gaia_rv.
 │   ├── data/             cmd_background.csv.gz (the bundled CMD background).
 │   └── render/           html.py, pdf.py, terminal.py, templates/ (Jinja partials).
 ├── scripts/record_fixtures.py   Records live payloads into tests/fixtures/.
@@ -144,8 +144,11 @@ keys and is deep-merged over the defaults.
   column map. DR4 `gaia_source` has no `rv_chisq_pvalue` and `rv_renormalised_gof` was empty for
   three of the four stars checked, so RV variability uses `vari_rad_vel_statistics`.
   `flags.gaia_scanangle_sig_max` is 10, not 5: it rests on five stars (the pair scores 23 and 16,
-  single stars 1.5-3.8, Barnard's star 6.1 with no neighbor). DataLink, which serves DR4 epoch
-  data, answered HTTP 500 on 2026-12-03, so epoch data are not plotted.
+  single stars 1.5-3.8, Barnard's star 6.1 with no neighbor). DataLink (DR4 epoch data) answers
+  HTTP 500 to `DATA_STRUCTURE=INDIVIDUAL`, deprecated for DR4; `DATAMODEL_STANDARD` works. On
+  2026-12-03 that 500 was mistaken for an outage. The `gaia_epoch_rv` source fetches
+  `EPOCH_PARAMETERS_RVS_SINGLE` (HTTP 200 with an empty body means no epoch RVs) and
+  `plots/gaia_rv.py` draws valid epochs, invalid ones grey only within the plotted range.
 - On 2026-11-25 the Gaia archive was offline for DR4 preparation: every endpoint, TAP included,
   answered HTTP 200 with an HTML maintenance page, which pyvo reports as "DALFormatError:
   ValueError: 1:0: syntax error". Nothing is cached from such answers; rerun after the archive returns.

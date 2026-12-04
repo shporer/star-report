@@ -11,7 +11,7 @@ def test_defaults(tmp_path):
     assert (cfg.llm.model, cfg.llm.effort) == ("claude-opus-5-5", "high")
     assert (cfg.llm.timeout_s, cfg.llm.max_retries) == (300, 1)
     assert (cfg.sources.max_workers, cfg.sources.timeout_s) == (8, 30)
-    assert cfg.sources.timeout_overrides == {"mast": 90}
+    assert cfg.sources.timeout_overrides == {"mast": 90, "gaia_epoch_rv": 120}
     assert cfg.sources.koa_instrument_timeout_fraction == 0.8
     assert cfg.cache.expiry_days["llm"] is None and cfg.cache.expiry_days["simbad"] == 30
     assert (cfg.literature.most_cited, cfg.literature.most_recent) == (15, 10)

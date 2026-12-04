@@ -10,6 +10,9 @@ import requests
 from star_report.sources.base import Source, SourceContext, tap_rows
 
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
+# Epoch data (DataLink). DR4 rejects DATA_STRUCTURE=INDIVIDUAL with HTTP 500; it wants
+# DATAMODEL_STANDARD.
+DATALINK_URL = "https://gea.esac.esa.int/data-server/data"
 
 _SOURCE_COLS = [
     "source_id", "ra", "dec", "ref_epoch", "parallax", "parallax_error", "pmra", "pmdec",
