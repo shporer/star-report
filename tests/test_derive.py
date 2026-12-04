@@ -439,3 +439,23 @@ def test_variable_flag_with_a_small_score(cfg):
                                              "phot_variable_score": 0.00207})}
     assert flags(identity(), results, cfg.flags) == [
         "Gaia DR4 flags the star as photometrically variable (best class SOLARLIKE, score 0.002)"]
+
+
+@pytest.mark.parametrize("dr4_status", ["error", "skipped"])
+def test_dr3_variable_and_nss_flags_without_a_dr4_row(cfg, dr4_status):
+    """A DR3-only report (DR4 outage, or no probable DR4 match) keeps main's DR3 flags."""
+    results = {"gaia_core": SourceResult(source="gaia_core", status=dr4_status, data=None),
+               "gaia_core_dr3": ok("gaia_core_dr3", {"phot_variable_flag": "VARIABLE",
+                                                     "non_single_star": 1})}
+    out = flags(identity(), results, cfg.flags)
+    assert "Gaia DR3 flags the star as photometrically variable" in out
+    assert "Gaia DR3 non-single-star flag set" in out
+
+
+def test_no_dr3_variable_flag_beside_a_dr4_row(cfg):
+    results = {"gaia_core": ok("gaia_core", {"phot_variable_flag": "NOT_AVAILABLE"}),
+               "gaia_core_dr3": ok("gaia_core_dr3", {"phot_variable_flag": "VARIABLE",
+                                                     "non_single_star": 1})}
+    out = flags(identity(), results, cfg.flags)
+    assert not any(f.startswith("Gaia DR3 flags") or f.startswith("Gaia DR3 non-single")
+                   for f in out)

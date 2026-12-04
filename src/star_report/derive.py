@@ -176,16 +176,18 @@ def flags(identity: StarIdentity, results: Mapping[str, SourceResult],
     contratio = _num(tic.get("contratio"))
     if contratio is not None and contratio > cfg.contamination_max:
         out.append(f"TIC contamination ratio {contratio:.2f}")
-    if gaia.get("phot_variable_flag") == "VARIABLE":
-        text = "Gaia DR4 flags the star as photometrically variable"
-        cls, score = gaia.get("phot_variable_best_class"), _num(gaia.get("phot_variable_score"))
+    # Without a DR4 row (an outage, or no probable DR4 match), the DR3 row's flags stand in.
+    release, row = ("DR4", gaia) if gaia else ("DR3", _ok_data(results, "gaia_core_dr3") or {})
+    if row.get("phot_variable_flag") == "VARIABLE":
+        text = f"Gaia {release} flags the star as photometrically variable"
+        cls, score = row.get("phot_variable_best_class"), _num(row.get("phot_variable_score"))
         if isinstance(cls, str) and cls.strip():
             text += f" (best class {cls.strip()}" + (
                 f", score {score_text(score)})" if score is not None else ")")
         out.append(text)
-    nss = _num(gaia.get("non_single_star"))
+    nss = _num(row.get("non_single_star"))
     if nss is not None and nss > 0:
-        out.append("Gaia DR4 non-single-star flag set")
+        out.append(f"Gaia {release} non-single-star flag set")
     out.extend(_epoch_flags(results, cfg))
     out.extend(_companion_flags(results))
     return out
