@@ -478,7 +478,11 @@ def test_new_dr4_binarity_tables(tmp_path):
              "confirmed_id": None, "known_system": "HD209458", "origin": "Gaia DR3"}]
     report = _with(make_report(), gaia_nss={"status": "ok", "data": rows},
                    gaia_neighbors={"status": "ok", "data": [{"source_id": "45", "delta_g": 3.32}]})
-    tables = _tables(_section(render_html(report, tmp_path), "binarity", "variability"))
+    section = _section(render_html(report, tmp_path), "binarity", "variability")
+    tables = _tables(section)
+    # the spec: physical_flags is undocumented, so the pair is not called bound
+    assert "Gaia DR4 fitted both stars of each pair with one parallax." in section
+    assert "bound" not in section
     assert tables["Gaia DR4 resolved pairs"] == [{
         "Secondary (Gaia DR4)": "45", "Separation (&Prime;)": "0.451", "Separation (au)": "198",
         "PA (deg)": "77", "ΔG": "3.32", "Parallax (mas)": "2.277 ± 0.130",
