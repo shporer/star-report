@@ -1,0 +1,15 @@
+{
+ "rv": [],
+ "spurious": [
+  {
+   "astro_circ_freq": null,
+   "astro_circ_freq_fap": null,
+   "astro_scanangle_sig35": 1.903030276298523,
+   "phot_g_freq": 17.942317962646484,
+   "phot_g_freq_fap": -0.2975851893424988,
+   "phot_g_freq_sde": 9.606369018554688,
+   "phot_g_scanangle_sig24": 1.6079885959625244,
+   "source_id": 1779546757669063552
+  }
+ ]
+}

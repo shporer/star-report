@@ -1,4 +1,4 @@
-"""Sky cutout (DSS) with Gaia DR3 neighbors and a TESS-pixel-scale grid."""
+"""Sky cutout (DSS) with Gaia DR4 neighbors and a TESS-pixel-scale grid."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ log = logging.getLogger("star_report.plots")
 CDS_HOST = "alasky.cds.unistra.fr"
 STSCI_URL = "https://archive.stsci.edu/cgi-bin/dss_search"
 CAPTION = ("Grid: TESS pixel scale (21″ cells centered on the target, aligned with RA/Dec);\n"
-           "it does not show any sector's orientation. Neighbors at Gaia DR3 epoch 2016.0.")
+           "it does not show any sector's orientation. Neighbors at Gaia DR4 epoch 2017.5.")
 
 
 def _from_hdul(hdul) -> tuple[np.ndarray, WCS]:
@@ -141,7 +141,7 @@ def plot_sky(image: np.ndarray | None, wcs: WCS | None, target: tuple[float, flo
             kw = {}
             ax.set_xlabel("ΔRA cos(Dec) (arcsec)")
             ax.set_ylabel("ΔDec (arcsec)")
-            ax.set_title("Gaia DR3 neighbors (no image available)", fontsize=10)
+            ax.set_title("Gaia DR4 neighbors (no image available)", fontsize=10)
 
         for (xs, ys) in _grid_lines(half, step):
             x, y = to_xy(xs, ys)

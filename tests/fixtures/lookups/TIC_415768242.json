@@ -1,0 +1,179 @@
+{
+ "gaia_by_id:{\"dr3_id\": \"2723701068931866752\"}": {
+  "bp_rp": 1.2993555068969727,
+  "dec": 9.256674912749752,
+  "parallax": 1.918796850972239,
+  "phot_g_mean_mag": 14.724730491638184,
+  "pmdec": -19.983937434134106,
+  "pmra": -3.475563684752529,
+  "ra": 333.9982019879165,
+  "radial_velocity": -13.695040702819824,
+  "ref_epoch": 2016.0,
+  "source_id": "2723701068931866752"
+ },
+ "gaia_dr2_from_dr3:{\"dr3_id\": \"2723701068931866752\"}": [
+  {
+   "angular_distance": 0.596688449382782,
+   "dr2_source_id": "2723701068931866752",
+   "dr3_source_id": "2723701068931866752",
+   "magnitude_difference": 0.02591419219970703
+  }
+ ],
+ "gaia_dr3_from_dr2:{\"dr2_id\": \"2723701068931866752\"}": [
+  {
+   "angular_distance": 0.596688449382782,
+   "dr2_source_id": "2723701068931866752",
+   "dr3_source_id": "2723701068931866752",
+   "magnitude_difference": 0.02591419219970703
+  }
+ ],
+ "gaia_dr3_from_dr4:{\"dr4_id\": \"2723701068932330496\"}": [
+  {
+   "angular_distance": 1.1269506216049194,
+   "dr3_source_id": "2723701068931866752",
+   "magnitude_difference": 0.007174491882324219,
+   "probable_match": true,
+   "source_id": "2723701068932330496"
+  }
+ ],
+ "gaia_dr4_by_id:{\"dr4_id\": \"2723701068932330496\"}": {
+  "bp_rp": 1.313502311706543,
+  "dec": 9.25666619775686,
+  "parallax": 2.0003453525486266,
+  "phot_g_mean_mag": 14.731904983520508,
+  "pmdec": -20.3504382610577,
+  "pmra": -3.4724737162875954,
+  "ra": 333.9982003131674,
+  "radial_velocity": -18.878646850585938,
+  "ref_epoch": 2017.5,
+  "source_id": "2723701068932330496"
+ },
+ "gaia_dr4_cone:{\"dec\": 9.2566662, \"ra\": 333.9982003, \"radius_arcsec\": 2.0}": [
+  {
+   "bp_rp": 1.313502311706543,
+   "dec": 9.25666619775686,
+   "dist_arcsec": 4.747707351812501e-05,
+   "parallax": 2.0003453525486266,
+   "phot_g_mean_mag": 14.731904983520508,
+   "pmdec": -20.3504382610577,
+   "pmra": -3.4724737162875954,
+   "ra": 333.9982003131674,
+   "radial_velocity": -18.878646850585938,
+   "ref_epoch": 2017.5,
+   "source_id": "2723701068932330496"
+  },
+  {
+   "bp_rp": null,
+   "dec": 9.256694558350313,
+   "dist_arcsec": 0.4520493167115812,
+   "parallax": 2.4280963942881097,
+   "phot_g_mean_mag": 18.05152702331543,
+   "pmdec": -20.855150695862477,
+   "pmra": -4.106120519926557,
+   "ra": 333.99832423913006,
+   "radial_velocity": null,
+   "ref_epoch": 2017.5,
+   "source_id": "2723701068932330368"
+  }
+ ],
+ "gaia_dr4_from_dr3:{\"dr3_id\": \"2723701068931866752\"}": [
+  {
+   "angular_distance": 1.1269506216049194,
+   "dr3_source_id": "2723701068931866752",
+   "magnitude_difference": 0.007174491882324219,
+   "probable_match": true,
+   "source_id": "2723701068932330496"
+  },
+  {
+   "angular_distance": 452.18817138671875,
+   "dr3_source_id": "2723701068931866752",
+   "magnitude_difference": 3.326796531677246,
+   "probable_match": false,
+   "source_id": "2723701068932330368"
+  }
+ ],
+ "simbad:{\"name\": \"Gaia DR3 2723701068931866752\"}": [],
+ "simbad:{\"name\": \"TIC 415768242\"}": [],
+ "tic_by_gaia_dr2:{\"dr2_id\": \"2723701068931866752\"}": [
+  {
+   "GAIA": "2723701068931866752",
+   "GAIAmag": 14.6988,
+   "HIP": null,
+   "ID": 415768242,
+   "KIC": null,
+   "MH": null,
+   "PARflag": "gaia2",
+   "TWOMASS": "22155957+0915243",
+   "Teff": 4735.0,
+   "Tmag": 14.0309,
+   "Vmag": 14.916,
+   "contratio": null,
+   "d": 480.228,
+   "dec": 9.25676444787944,
+   "disposition": null,
+   "duplicate_id": null,
+   "e_MH": null,
+   "e_Teff": 122.0,
+   "e_Tmag": 0.0079,
+   "e_Vmag": 0.172,
+   "e_d": 14.851,
+   "e_logg": null,
+   "e_lum": null,
+   "e_mass": null,
+   "e_plx": 0.0638542,
+   "e_rad": null,
+   "gaiabp": 15.2778,
+   "gaiarp": 13.9564,
+   "logg": 4.4752,
+   "lum": 0.315978378,
+   "mass": 0.76,
+   "objType": "STAR",
+   "plx": 2.05549,
+   "pmDEC": -20.1299,
+   "pmRA": -3.88997,
+   "ra": 333.998219588025,
+   "rad": 0.835298,
+   "version": "20190415"
+  }
+ ],
+ "tic_by_id:{\"tic\": 415768242}": {
+  "GAIA": "2723701068931866752",
+  "GAIAmag": 14.6988,
+  "HIP": null,
+  "ID": 415768242,
+  "KIC": null,
+  "MH": null,
+  "PARflag": "gaia2",
+  "TWOMASS": "22155957+0915243",
+  "Teff": 4735.0,
+  "Tmag": 14.0309,
+  "Vmag": 14.916,
+  "contratio": null,
+  "d": 480.228,
+  "dec": 9.25676444787944,
+  "disposition": null,
+  "duplicate_id": null,
+  "e_MH": null,
+  "e_Teff": 122.0,
+  "e_Tmag": 0.0079,
+  "e_Vmag": 0.172,
+  "e_d": 14.851,
+  "e_logg": null,
+  "e_lum": null,
+  "e_mass": null,
+  "e_plx": 0.0638542,
+  "e_rad": null,
+  "gaiabp": 15.2778,
+  "gaiarp": 13.9564,
+  "logg": 4.4752,
+  "lum": 0.315978378,
+  "mass": 0.76,
+  "objType": "STAR",
+  "plx": 2.05549,
+  "pmDEC": -20.1299,
+  "pmRA": -3.88997,
+  "ra": 333.998219588025,
+  "rad": 0.835298,
+  "version": "20190415"
+ }
+}

@@ -13,6 +13,7 @@ from star_report.derive import (
     ctoi_entries,
     display_name,
     gaia_dr3_label,
+    gaia_dr4_label,
     header_line,
     toi_entries,
     toi_source,
@@ -88,6 +89,8 @@ def print_summary(report: Report, report_path: Path | None, console: Console,
     ids = []
     if ident.tic_id is not None:
         ids.append(f"TIC {ident.tic_id}")
+    if label := gaia_dr4_label(ident):
+        ids.append(label)
     if label := gaia_dr3_label(ident):
         ids.append(label)
     for key in ("HD", "HIP"):
@@ -103,7 +106,7 @@ def print_summary(report: Report, report_path: Path | None, console: Console,
     if report.parameters:
         table = Table(show_header=True, header_style="bold")
         table.add_column("Parameter")
-        for col in ("Gaia", "TIC", "SIMBAD"):
+        for col in ("Gaia DR4", "Gaia DR3", "TIC", "SIMBAD"):
             table.add_column(col, justify="right")
         for row in report.parameters:
             label = f"{row.label} ({row.unit})" if row.unit else row.label
@@ -112,7 +115,7 @@ def print_summary(report: Report, report_path: Path | None, console: Console,
             else:
                 label = escape(label)
             table.add_row(label, *(_cell(row.cells.get(k), row.decimals)
-                                   for k in ("gaia", "tic", "simbad")))
+                                   for k in ("gaia", "gaia_dr3", "tic", "simbad")))
         console.print(table)
     else:
         console.print("No parameters available", style="dim")

@@ -1,0 +1,22 @@
+{
+ "classifier": [],
+ "flares": [],
+ "periods": {},
+ "summary": {
+  "in_vari_cepheid": false,
+  "in_vari_classifier_result": false,
+  "in_vari_compact_companion": false,
+  "in_vari_eclipsing_binary": false,
+  "in_vari_flaring_star": false,
+  "in_vari_long_period_variable": false,
+  "in_vari_planetary_transit": false,
+  "in_vari_rotation_modulation": false,
+  "in_vari_rrlyrae": false,
+  "in_vari_short_timescale": false,
+  "num_selected_g_fov": 70,
+  "range_mag_g_fov": 0.08712448179721832,
+  "source_id": "2723701068932330496",
+  "std_dev_mag_g_fov": 0.025223927572369576,
+  "time_duration_g_fov": 1866.1356201171875
+ }
+}

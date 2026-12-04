@@ -27,12 +27,15 @@ Plotter = Callable[[Report, Path, Config, Cache, object], tuple[Path | None, str
 def _plot_cmd(report, path, cfg, cache, session):
     background = cmd.load_background()  # bundled with the package: no network
     results, label = report.results, report.identity.main_name
-    target = cmd.target_point(results)
+    target = cmd.target_point(results)  # Gaia DR4
     if target is not None:
         return cmd.plot_cmd(background, target, label, path), None
-    if cmd.has_gaia_row(results):  # Gaia DR3 answered: it decides, even without a parallax
-        return cmd.plot_cmd(background, None, label, path), cmd.NO_PARALLAX_NOTE
-    target = cmd.tic_point(results)  # no Gaia DR3 data (an outage, or the star is not in DR3)
+    target = cmd.target_point(results, "gaia_core_dr3")
+    if target is not None:
+        return cmd.plot_cmd(background, target, label, path), cmd.DR3_NOTE
+    if cmd.has_gaia_row(results) or cmd.has_gaia_row(results, "gaia_core_dr3"):
+        return cmd.plot_cmd(background, None, label, path), cmd.NO_PARALLAX_NOTE  # Gaia decides
+    target = cmd.tic_point(results)  # no Gaia data (an outage, or the star is not in Gaia)
     if target is not None:
         return cmd.plot_cmd(background, target, label, path, from_tic=True), cmd.TIC_NOTE
     return (cmd.plot_cmd(background, None, label, path, empty_title=cmd.NO_DATA_TITLE),
@@ -51,7 +54,7 @@ def _plot_sky(report, path, cfg, cache, session):
     neighbors: list[dict] = []
     if res is not None and res.status == "ok" and isinstance(res.data, list):
         neighbors = sky.select_neighbors(res.data, cfg.plots.neighbor_max_delta_g,
-                                         target_id=report.identity.gaia_dr3_id)
+                                         target_id=report.identity.gaia_dr4_id)
         if res.data and not any(isinstance(n, dict) and isinstance(n.get("delta_g"), int | float)
                                 for n in res.data):
             note = "Gaia neighbors have no G magnitudes; none shown."

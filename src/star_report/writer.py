@@ -171,7 +171,8 @@ def _inventory(report: Report) -> dict:
         spectra["apogee"] = True
     if _data(report, "lamost"):
         spectra["lamost"] = True
-    if _data(report, "gaia_core").get("has_rvs"):
+    has_rvs = _data(report, "gaia_core").get("has_epoch_rvs")  # a short code in DR4: 0 is none
+    if isinstance(has_rvs, int) and not isinstance(has_rvs, bool) and has_rvs > 0:
         spectra["gaia_rvs"] = True
 
     followup = _data(report, "exofop").get("followup")
@@ -215,6 +216,8 @@ def build_fact_sheet(report: Report) -> dict:
     identifiers: dict[str, Any] = {"main_name": ident.main_name}
     if ident.tic_id is not None:
         identifiers["TIC"] = ident.tic_id
+    if ident.gaia_dr4_id:
+        identifiers["Gaia DR4"] = ident.gaia_dr4_id
     if ident.gaia_dr3_id and not ident.gaia_dr3_unconfirmed:  # the warnings explain an unconfirmed ID
         identifiers["Gaia DR3"] = ident.gaia_dr3_id
     identifiers.update({k: v for k, v in sorted(ident.other_ids.items()) if v})

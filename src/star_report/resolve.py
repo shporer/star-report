@@ -1,7 +1,7 @@
 """Target parsing and identity resolution.
 
 parse_target() turns user input into a typed, SIMBAD-friendly ParsedTarget. resolve() asks the
-catalog that owns the ID, cross-matches SIMBAD, Gaia DR3 and TIC into one StarIdentity, and
+catalog that owns the ID, cross-matches SIMBAD, Gaia DR3, Gaia DR4 and TIC into one StarIdentity, and
 records consistency warnings. The CatalogLookup implementations live here too: LiveLookup
 (cached network queries) and RecordingLookup/ReplayLookup (test fixtures).
 """
@@ -20,15 +20,16 @@ import requests
 
 from star_report.cache import Cache
 from star_report.config import Config, ResolveConfig
-from star_report.coords import parse_coordinates, propagate, separation_arcsec
+from star_report.coords import DR3_EPOCH, DR4_EPOCH, parse_coordinates, propagate, separation_arcsec
 from star_report.models import Position, StarIdentity
 from star_report.sources import exoplanet_archive
 from star_report.sources import gaia as gaia_source
+from star_report.sources import gaia_dr4
 from star_report.sources import simbad as simbad_source
 from star_report.sources import tic as tic_source
 from star_report.sources.base import call_with_timeout
 
-IdKind = Literal["tic", "gaia_dr3", "gaia_dr2", "toi", "koi", "kic", "epic", "hd", "hip",
+IdKind = Literal["tic", "gaia_dr4", "gaia_dr3", "gaia_dr2", "toi", "koi", "kic", "epic", "hd", "hip",
                  "hr", "gj", "2mass", "coords", "name"]
 
 
@@ -47,6 +48,7 @@ _ID_PATTERNS: list[tuple[IdKind, re.Pattern[str], Callable[[str], str]]] = [
     (k, re.compile(rx, re.IGNORECASE), q)
     for k, rx, q in [
         ("tic", r"TIC[\s-]*(\d+)", lambda v: f"TIC {v}"),
+        ("gaia_dr4", r"Gaia[\s-]*DR4[\s-]*(\d+)", lambda v: f"Gaia DR4 {v}"),
         ("gaia_dr3", r"Gaia[\s-]*DR3[\s-]*(\d+)", lambda v: f"Gaia DR3 {v}"),
         ("gaia_dr2", r"Gaia[\s-]*DR2[\s-]*(\d+)", lambda v: f"Gaia DR2 {v}"),
         ("toi", r"TOI[\s-]*(\d+)(?:\.\d+)?", lambda v: f"TOI-{v}"),
@@ -125,6 +127,15 @@ class CatalogLookup(Protocol):
     # sorted by dist_arcsec
     def gaia_cone(self, ra: float, dec: float, radius_arcsec: float) -> list[dict]: ...
 
+    def gaia_dr4_by_id(self, dr4_id: str) -> dict | None: ...
+
+    def gaia_dr4_from_dr3(self, dr3_id: str) -> list[dict]: ...  # gaiadr4.dr3_neighbourhood rows
+
+    def gaia_dr3_from_dr4(self, dr4_id: str) -> list[dict]: ...
+
+    # sorted by dist_arcsec
+    def gaia_dr4_cone(self, ra: float, dec: float, radius_arcsec: float) -> list[dict]: ...
+
     def tic_by_id(self, tic: int) -> dict | None: ...
 
     def tic_by_gaia_dr2(self, dr2_id: str) -> list[dict]: ...
@@ -144,16 +155,20 @@ _GROUP = {
     "gaia_dr3_from_dr2": "gaia",
     "gaia_dr2_from_dr3": "gaia",
     "gaia_cone": "gaia",
+    "gaia_dr4_by_id": "gaia",
+    "gaia_dr4_from_dr3": "gaia",
+    "gaia_dr3_from_dr4": "gaia",
+    "gaia_dr4_cone": "gaia",
     "tic_by_id": "tic",
     "tic_by_gaia_dr2": "tic",
     "tic_cone": "tic",
     "toi_host": "exoplanet_archive",
     "koi_host": "exoplanet_archive",
 }
-_SERVICE = {"simbad": "SIMBAD", "gaia": "Gaia DR3", "tic": "TIC v8.2 (MAST)",
+_SERVICE = {"simbad": "SIMBAD", "gaia": "Gaia archive", "tic": "TIC v8.2 (MAST)",
             "exoplanet_archive": "NASA Exoplanet Archive"}
 _GAIA = _SERVICE["gaia"]
-_SINGLE_RECORD = frozenset({"gaia_by_id", "tic_by_id", "toi_host", "koi_host"})
+_SINGLE_RECORD = frozenset({"gaia_by_id", "gaia_dr4_by_id", "tic_by_id", "toi_host", "koi_host"})
 
 
 def _nothing(method: str) -> Any:
@@ -190,6 +205,18 @@ class _RoutedLookup:
 
     def gaia_cone(self, ra: float, dec: float, radius_arcsec: float) -> list[dict]:
         return self._call("gaia_cone", {"ra": ra, "dec": dec, "radius_arcsec": radius_arcsec})
+
+    def gaia_dr4_by_id(self, dr4_id: str) -> dict | None:
+        return self._call("gaia_dr4_by_id", {"dr4_id": dr4_id})
+
+    def gaia_dr4_from_dr3(self, dr3_id: str) -> list[dict]:
+        return self._call("gaia_dr4_from_dr3", {"dr3_id": dr3_id})
+
+    def gaia_dr3_from_dr4(self, dr4_id: str) -> list[dict]:
+        return self._call("gaia_dr3_from_dr4", {"dr4_id": dr4_id})
+
+    def gaia_dr4_cone(self, ra: float, dec: float, radius_arcsec: float) -> list[dict]:
+        return self._call("gaia_dr4_cone", {"ra": ra, "dec": dec, "radius_arcsec": radius_arcsec})
 
     def tic_by_id(self, tic: int) -> dict | None:
         return self._call("tic_by_id", {"tic": tic})
@@ -238,6 +265,10 @@ class LiveLookup(_RoutedLookup):
             "gaia_dr3_from_dr2": lambda: gaia_source.dr3_from_dr2(a["dr2_id"], session),
             "gaia_dr2_from_dr3": lambda: gaia_source.dr2_from_dr3(a["dr3_id"], session),
             "gaia_cone": lambda: gaia_source.cone(a["ra"], a["dec"], a["radius_arcsec"], session),
+            "gaia_dr4_by_id": lambda: gaia_dr4.by_id(a["dr4_id"], session),
+            "gaia_dr4_from_dr3": lambda: gaia_dr4.dr4_from_dr3(a["dr3_id"], session),
+            "gaia_dr3_from_dr4": lambda: gaia_dr4.dr3_from_dr4(a["dr4_id"], session),
+            "gaia_dr4_cone": lambda: gaia_dr4.cone(a["ra"], a["dec"], a["radius_arcsec"], session),
             "tic_by_id": lambda: tic_source.by_id(a["tic"], timeout),
             "tic_by_gaia_dr2": lambda: tic_source.by_gaia_dr2(a["dr2_id"], timeout),
             "tic_cone": lambda: tic_source.cone(a["ra"], a["dec"], a["radius_arcsec"], timeout),
@@ -300,6 +331,7 @@ class ResolutionError(Exception):
 _OWNER_STEP = {
     "simbad": "SIMBAD name lookup",
     "gaia_by_id": "Gaia DR3",
+    "gaia_dr4_by_id": "Gaia DR4",
     "gaia_dr3_from_dr2": "Gaia DR3 dr2_neighbourhood",
     "gaia_cone": "Gaia DR3 cone",
     "tic_by_id": "TIC v8.2 (MAST)",
@@ -307,8 +339,7 @@ _OWNER_STEP = {
     "koi_host": "NASA Exoplanet Archive KOI table",
 }
 # Input kinds whose own catalog is asked first; every other kind is a SIMBAD name.
-_OWNED_KINDS = ("tic", "gaia_dr3", "gaia_dr2", "toi", "koi", "coords")
-_GAIA_EPOCH = 2016.0
+_OWNED_KINDS = ("tic", "gaia_dr4", "gaia_dr3", "gaia_dr2", "toi", "koi", "coords")
 _J2000 = 2000.0
 _SIMBAD_XID = {c: re.compile(rf"{c}\s+(\d+)") for c in ("Gaia DR3", "Gaia DR2", "TIC")}
 # SIMBAD identifiers kept in StarIdentity.other_ids, keyed by their prefix.
@@ -319,10 +350,11 @@ _TIC_OTHER_IDS = (("HIP", "HIP", "HIP {}"), ("2MASS", "TWOMASS", "2MASS J{}"),
                   ("KIC", "KIC", "KIC {}"))
 
 
-def _gaia_position(row: dict) -> Position:
-    return Position(ra=row["ra"], dec=row["dec"], epoch=row.get("ref_epoch") or _GAIA_EPOCH,
+def _gaia_position(row: dict, release: Literal["gaia_dr4", "gaia_dr3"] = "gaia_dr3") -> Position:
+    default_epoch = DR4_EPOCH if release == "gaia_dr4" else DR3_EPOCH
+    return Position(ra=row["ra"], dec=row["dec"], epoch=row.get("ref_epoch") or default_epoch,
                     pmra=row.get("pmra"), pmdec=row.get("pmdec"), parallax=row.get("parallax"),
-                    rv=row.get("radial_velocity"), source="gaia_dr3")
+                    rv=row.get("radial_velocity"), source=release)
 
 
 def _simbad_position(record: dict) -> Position | None:
@@ -357,12 +389,22 @@ def _simbad_xid(record: dict | None, catalog: str) -> str | None:
 
 
 def _closest(rows: list[dict]) -> dict | None:
-    """The dr2_neighbourhood row with the smallest angular_distance."""
+    """The dr2_neighbourhood or dr3_neighbourhood row with the smallest angular_distance."""
     def distance(row: dict) -> float:
         d = row.get("angular_distance")
         return math.inf if d is None else d
 
     return min(rows, key=distance, default=None)
+
+
+def _probable(rows: list[dict]) -> dict | None:
+    """The closest gaiadr4.dr3_neighbourhood row flagged probable_match (the same object)."""
+    return _closest([r for r in rows if r.get("probable_match") is True])
+
+
+def _arcsec_text(mas: Any) -> str:
+    """A dr3_neighbourhood angular_distance (mas) as '0.45″'."""
+    return f"{mas / 1000:.2f}″" if isinstance(mas, int | float) and mas == mas else "an unknown distance"
 
 
 def _reference(*candidates: tuple[str, float | None]) -> tuple[str, float] | None:
@@ -387,7 +429,9 @@ class _Resolution:
         self.down: set[str] = set()  # services that failed once; they are not asked again
         self.simbad_asked: set[str] = set()  # cross-match names already looked up in SIMBAD
         self.simbad: dict | None = None
-        self.gaia: dict | None = None
+        self.gaia: dict | None = None  # the Gaia DR3 row
+        self.dr4: dict | None = None  # the Gaia DR4 row
+        self.dr4_unchecked = False  # the DR4 match was not made because the Gaia archive failed
         self.tic: dict | None = None
         self.dr2: str | None = None
         # Gaia archive outages get one warning of their own, built at the end of run().
@@ -402,6 +446,7 @@ class _Resolution:
         self._query_owner()
         self._find_simbad()
         self._find_gaia()
+        self._find_dr4()
         self._find_simbad()  # once more by Gaia DR3 ID, if Gaia was found through the TIC
         self._find_dr2()
         self._find_tic()
@@ -422,6 +467,7 @@ class _Resolution:
             gaia_dr3_id=self._dr3_id or self.unconfirmed_dr3,
             gaia_dr3_unconfirmed=self.gaia is None and self.unconfirmed_dr3 is not None,
             gaia_dr2_id=self.dr2,
+            gaia_dr4_id=self._dr4_id,
             position=position,
             other_ids=self._other_ids(),
             resolved_via=p.kind if p.kind in _OWNED_KINDS else "simbad",
@@ -435,6 +481,10 @@ class _Resolution:
     @property
     def _dr3_id(self) -> str | None:
         return None if self.gaia is None else str(self.gaia["source_id"])
+
+    @property
+    def _dr4_id(self) -> str | None:
+        return None if self.dr4 is None else str(self.dr4["source_id"])
 
     # -- asking the lookup --
 
@@ -487,7 +537,9 @@ class _Resolution:
             parts.append(f"Gaia DR3 {self.unconfirmed_dr3} is taken from SIMBAD and was not "
                          "confirmed by the archive." if self.unconfirmed_dr3
                          else "No Gaia DR3 match could be made.")
-        if position.source != "gaia_dr3":
+        elif self.dr4_unchecked:
+            parts.append("Gaia DR4 could not be checked; this report uses Gaia DR3.")
+        if position.source not in ("gaia_dr4", "gaia_dr3"):
             origin = "SIMBAD" if position.source == "simbad" else "the TIC"
             parts.append(f"Position and proper motion are from {origin} (J{position.epoch:g}).")
         if self.unchecked:
@@ -502,6 +554,8 @@ class _Resolution:
         if p.kind in ("tic", "toi"):
             tic_id = int(p.value) if p.kind == "tic" else self._require("toi_host", toi=p.value)
             self.tic = self._require("tic_by_id", tic=int(tic_id))
+        elif p.kind == "gaia_dr4":
+            self.dr4 = self._require("gaia_dr4_by_id", dr4_id=p.value)
         elif p.kind == "gaia_dr3":
             self.gaia = self._require("gaia_by_id", dr3_id=p.value)
         elif p.kind == "gaia_dr2":
@@ -572,6 +626,9 @@ class _Resolution:
     def _find_gaia(self) -> None:
         if self.gaia is not None:
             return
+        if self.dr4 is not None:  # a Gaia DR4 input: DR3 only through its probable match, since
+            self.gaia = self._dr3_from_dr4()  # the DR3 cone has no brightness to check against
+            return
         dr3_id = _simbad_xid(self.simbad, "Gaia DR3")
         if dr3_id:
             self.gaia = self._ask("gaia_by_id", dr3_id=dr3_id)
@@ -587,7 +644,72 @@ class _Resolution:
                 if self.gaia is not None:
                     self.dr2 = tic_dr2
         if self.gaia is None:
-            self.gaia = self._positional_gaia()
+            self.gaia = self._positional_gaia("gaia_cone", DR3_EPOCH, "Gaia DR3")
+
+    def _find_dr4(self) -> None:
+        """Gaia DR4 from DR3 through dr3_neighbourhood (a probable match only); without a DR3
+        match, the nearest DR4 source at 2017.5 if its brightness agrees."""
+        if self.dr4 is not None:  # a Gaia DR4 input
+            self._check_dr3_split()
+            return
+        if self.gaia is not None:
+            rows = self._ask("gaia_dr4_from_dr3", dr3_id=self._dr3_id)
+            best = _probable(rows)
+            if best is not None:
+                self.dr4 = self._ask("gaia_dr4_by_id", dr4_id=best["source_id"])
+                if self.dr4 is not None:
+                    self._warn_dr3_split(rows, best["source_id"])
+            elif (nearest := _closest(rows)) is not None:
+                self.warnings.append(
+                    f"Gaia DR4 has no probable match for Gaia DR3 {self._dr3_id}; the nearest DR4 "
+                    f"source is Gaia DR4 {nearest['source_id']} at "
+                    f"{_arcsec_text(nearest.get('angular_distance'))}.")
+        elif self.unconfirmed_dr3 is None:
+            self.dr4 = self._positional_gaia("gaia_dr4_cone", DR4_EPOCH, "Gaia DR4")
+            if self.dr4 is not None:
+                self.gaia = self._dr3_from_dr4()
+                self._check_dr3_split()
+        self.dr4_unchecked = self.dr4 is None and self._gaia_down
+
+    def _check_dr3_split(self) -> None:
+        """The split check for a DR3 row reached from DR4 (a DR4 input or the DR4 cone)."""
+        if self.gaia is not None:
+            self._warn_dr3_split(self._ask("gaia_dr4_from_dr3", dr3_id=self._dr3_id),
+                                 self._dr4_id)
+
+    def _dr3_from_dr4(self) -> dict | None:
+        """The Gaia DR3 row of the DR4 source's probable dr3_neighbourhood match."""
+        rows = self._ask("gaia_dr3_from_dr4", dr4_id=self._dr4_id)
+        best = _probable(rows)
+        if best is None:
+            if (nearest := _closest(rows)) is not None:
+                self.warnings.append(
+                    f"Gaia DR3 has no probable match for Gaia DR4 {self._dr4_id}; the nearest DR3 "
+                    f"source is Gaia DR3 {nearest['dr3_source_id']} at "
+                    f"{_arcsec_text(nearest.get('angular_distance'))}.")
+            return None
+        return self._ask("gaia_by_id", dr3_id=best["dr3_source_id"])
+
+    def _warn_dr3_split(self, rows: list[dict], target: str) -> None:
+        """DR4 lists more sources for the DR3 one: DR3 merged them (a close companion).
+        Only when the target DR4 source is one of them."""
+        if not any(r.get("source_id") == target for r in rows):
+            return
+        others = sorted((r for r in rows if r.get("source_id") != target),
+                        key=lambda r: d if isinstance(d := r.get("angular_distance"), int | float)
+                        else math.inf)
+        if not others:
+            return
+        parts = []
+        for r in others:
+            text = f"Gaia DR4 {r['source_id']} lies {_arcsec_text(r.get('angular_distance'))} away"
+            dmag = r.get("magnitude_difference")
+            if isinstance(dmag, int | float) and dmag == dmag:
+                text += f" (ΔG {abs(dmag):.1f})"
+            parts.append(text)
+        self.warnings.append(
+            f"Gaia DR3 {self._dr3_id} is {len(others) + 1} sources in Gaia DR4: the target is "
+            f"Gaia DR4 {target}; " + "; ".join(parts) + ".")
 
     def _find_dr2(self) -> None:
         if self.dr2 is None:
@@ -613,9 +735,9 @@ class _Resolution:
     # whose nearest catalog source is often a companion. So the nearest source is used only if
     # its brightness agrees with the first known reference magnitude.
 
-    def _positional_gaia(self) -> dict | None:
-        """The nearest Gaia DR3 source, unless its G disagrees with the TIC or SIMBAD."""
-        rows = self._cone_here("gaia_cone", _GAIA_EPOCH)
+    def _positional_gaia(self, method: str, epoch: float, label: str) -> dict | None:
+        """The nearest Gaia source (`label`), unless its G disagrees with the TIC or SIMBAD."""
+        rows = self._cone_here(method, epoch)
         if not rows:
             return None
         g = rows[0].get("phot_g_mean_mag")
@@ -625,7 +747,7 @@ class _Resolution:
         if not self._disagrees(g, ref):
             return rows[0]
         r, (band, m) = self.cfg.match_radius_arcsec, ref
-        self.warnings.append(f"Nearest Gaia DR3 source within {r:g}″ has G = {g:.1f}, "
+        self.warnings.append(f"Nearest {label} source within {r:g}″ has G = {g:.1f}, "
                              f"inconsistent with {band} = {m:.1f}; no Gaia match used.")
         return None
 
@@ -635,7 +757,7 @@ class _Resolution:
         if not rows:
             return None
         t = rows[0].get("Tmag")
-        gaia, simbad = self.gaia or {}, self.simbad or {}
+        gaia, simbad = self.dr4 or self.gaia or {}, self.simbad or {}
         ref = _reference(("Gaia G", gaia.get("phot_g_mean_mag")), ("V", simbad.get("V")))
         if not self._disagrees(t, ref):
             return rows[0]
@@ -660,7 +782,9 @@ class _Resolution:
     # -- 6-8. the identity --
 
     def _position(self) -> Position | None:
-        """Gaia DR3 if matched; else SIMBAD, then TIC, both at epoch 2000.0."""
+        """Gaia DR4 if matched, then Gaia DR3; else SIMBAD, then TIC, both at epoch 2000.0."""
+        if self.dr4 is not None:
+            return _gaia_position(self.dr4, "gaia_dr4")
         if self.gaia is not None:
             return _gaia_position(self.gaia)
         position = _simbad_position(self.simbad) if self.simbad else None
@@ -673,6 +797,8 @@ class _Resolution:
             return self.simbad["main_id"]
         if self.tic is not None:
             return f"TIC {self._tic_id}"
+        if self.dr4 is not None:
+            return f"Gaia DR4 {self._dr4_id}"
         return f"Gaia DR3 {self._dr3_id}"
 
     def _other_ids(self) -> dict[str, str]:
@@ -706,26 +832,30 @@ class _Resolution:
                 f"{best['dr3_source_id']}, but SIMBAD gives Gaia DR3 {simbad_dr3}.")
 
     def _check_close_pair(self) -> None:
-        """W2: more Gaia DR3 sources of similar brightness close to the target."""
-        not_checked = (f"whether another Gaia DR3 source lies within "
+        """W2: more Gaia sources (DR4 when matched, else DR3) of similar brightness close by."""
+        if self.dr4 is not None:
+            row, method, label, own_id = self.dr4, "gaia_dr4_cone", "Gaia DR4", self._dr4_id
+        else:
+            row, method, label, own_id = self.gaia, "gaia_cone", "Gaia DR3", self._dr3_id
+        not_checked = (f"whether another {label} source lies within "
                        f"{self.cfg.pair_radius_arcsec:g}″ with ΔG < {self.cfg.pair_max_delta_g:g}")
-        target_g = self.gaia.get("phot_g_mean_mag") if self.gaia else None
+        target_g = row.get("phot_g_mean_mag") if row else None
         if target_g is None:
-            if self.gaia is None and self._gaia_down:
+            if row is None and self._gaia_down:
                 self.unchecked.append(not_checked)
             return
-        cone = _cone_args(self.gaia["ra"], self.gaia["dec"], self.cfg.pair_radius_arcsec)
-        rows = self._ask("gaia_cone", **cone)
+        cone = _cone_args(row["ra"], row["dec"], self.cfg.pair_radius_arcsec)
+        rows = self._ask(method, **cone)
         if self._gaia_down:
             self.unchecked.append(not_checked)
             return
         count = 1 + sum(  # the target, plus every other source with |ΔG| below the limit
-            1 for row in rows
-            if str(row["source_id"]) != self._dr3_id and row.get("phot_g_mean_mag") is not None
-            and abs(row["phot_g_mean_mag"] - target_g) < self.cfg.pair_max_delta_g)
+            1 for other in rows
+            if str(other["source_id"]) != own_id and other.get("phot_g_mean_mag") is not None
+            and abs(other["phot_g_mean_mag"] - target_g) < self.cfg.pair_max_delta_g)
         if count > 1:
             self.warnings.append(
-                f"{count} Gaia DR3 sources lie within {self.cfg.pair_radius_arcsec:g}″ with "
+                f"{count} {label} sources lie within {self.cfg.pair_radius_arcsec:g}″ with "
                 f"ΔG < {self.cfg.pair_max_delta_g:g}; the match may be ambiguous.")
 
     def _check_tic_flag(self) -> None:
@@ -742,7 +872,9 @@ class _Resolution:
         if self.simbad is None or self.simbad.get("otype") != "**":
             return
         entry = f"SIMBAD's {self.simbad['main_id']} is a multiple-system entry"
-        if self.gaia is not None:
+        if self.dr4 is not None:
+            component = f"Gaia DR4 {self._dr4_id}"
+        elif self.gaia is not None:
             component = f"Gaia DR3 {self._dr3_id}"
         elif self.tic is not None:
             component = f"TIC {self._tic_id}"
@@ -754,7 +886,7 @@ class _Resolution:
 
 
 def resolve(parsed: ParsedTarget, lookup: CatalogLookup, cfg: ResolveConfig) -> StarIdentity:
-    """Resolve a parsed target to one identity across SIMBAD, Gaia DR3 and TIC.
+    """Resolve a parsed target to one identity across SIMBAD, Gaia DR3, Gaia DR4 and TIC.
 
     Raises ResolutionError when the catalog that owns the ID fails or finds nothing.
     """

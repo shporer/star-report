@@ -9,6 +9,8 @@ from conftest import (
     RA,
     FakeLookup,
     all_ref_stars,
+    dr4_nb,
+    gaia_dr4_row,
     gaia_row,
     ref_star,
     simbad_obj,
@@ -27,7 +29,7 @@ from star_report.resolve import (
     parse_target,
     resolve,
 )
-from star_report.sources import exoplanet_archive, gaia, simbad, tic
+from star_report.sources import exoplanet_archive, gaia, gaia_dr4, simbad, tic
 
 
 @pytest.fixture(scope="module")
@@ -53,7 +55,11 @@ def test_replay_resolves_reference_star(slug, spelling, rcfg):
     assert ident.tic_id == star["tic"]
     assert ident.gaia_dr3_id == star["gaia_dr3"]
     assert ident.gaia_dr2_id == star["gaia_dr2"]
+    assert ident.gaia_dr4_id == star["gaia_dr4"]
     assert ident.simbad_id == star["simbad_main_id"]
+    if slug == "TIC_415768242":
+        assert any(w.startswith("Gaia DR3 2723701068931866752 is 2 sources in Gaia DR4")
+                   for w in ident.warnings)
 
 
 # ---- a fake sky ----
@@ -466,6 +472,11 @@ LIVE_CALLS = [
     ("gaia_dr2_from_dr3", {"dr3_id": "5"}, gaia, "dr2_from_dr3", "gaia", ("5", "SESSION")),
     ("gaia_cone", {"ra": 1.5, "dec": 2.5, "radius_arcsec": 3.0}, gaia, "cone", "gaia",
      (1.5, 2.5, 3.0, "SESSION")),
+    ("gaia_dr4_by_id", {"dr4_id": "5"}, gaia_dr4, "by_id", "gaia", ("5", "SESSION")),
+    ("gaia_dr4_from_dr3", {"dr3_id": "5"}, gaia_dr4, "dr4_from_dr3", "gaia", ("5", "SESSION")),
+    ("gaia_dr3_from_dr4", {"dr4_id": "5"}, gaia_dr4, "dr3_from_dr4", "gaia", ("5", "SESSION")),
+    ("gaia_dr4_cone", {"ra": 1.5, "dec": 2.5, "radius_arcsec": 3.0}, gaia_dr4, "cone", "gaia",
+     (1.5, 2.5, 3.0, "SESSION")),
     ("tic_by_id", {"tic": 7}, tic, "by_id", "tic", (7, "TIMEOUT")),
     ("tic_by_gaia_dr2", {"dr2_id": "5"}, tic, "by_gaia_dr2", "tic", ("5", "TIMEOUT")),
     ("tic_cone", {"ra": 1.5, "dec": 2.5, "radius_arcsec": 3.0}, tic, "cone", "tic",
@@ -569,3 +580,121 @@ def test_koi_host_query():
 def test_host_lookups_without_rows():
     assert exoplanet_archive.toi_host("99999", FakeSession([]), 5.0) is None
     assert exoplanet_archive.koi_host("99999", FakeSession([]), 5.0) is None
+
+
+# ---- Gaia DR4 ----
+
+
+def dr4_sky(neighbourhood, **extra) -> FakeLookup:
+    """DR3 source 33; DR4 sources 44 (the same star) and 45 (0.45″ away, 3.3 mag fainter)."""
+    return FakeLookup(gaia_rows={"33": gaia_row("33")},
+                      gaia_dr4_rows={"44": gaia_dr4_row("44"),
+                                     "45": gaia_dr4_row("45", RA, DEC + 0.452 / 3600, g=13.3)},
+                      dr4_neighbourhood=neighbourhood, **extra)
+
+
+SPLIT = [dr4_nb("44", "33", 1.1, 0.01, True), dr4_nb("45", "33", 452.0, 3.33, False)]
+
+
+def test_dr4_id_from_probable_match(rcfg):
+    ident = resolve(parse_target("Gaia DR3 33"), dr4_sky(SPLIT), rcfg)
+    assert ident.gaia_dr4_id == "44" and ident.gaia_dr3_id == "33"
+    assert ident.position.source == "gaia_dr4" and ident.position.epoch == 2017.5
+    assert ("Gaia DR3 33 is 2 sources in Gaia DR4: the target is Gaia DR4 44; "
+            "Gaia DR4 45 lies 0.45″ away (ΔG 3.3).") in ident.warnings
+
+
+def test_one_dr4_match_gives_no_split_warning(rcfg):
+    ident = resolve(parse_target("Gaia DR3 33"), dr4_sky(SPLIT[:1]), rcfg)
+    assert ident.gaia_dr4_id == "44"
+    assert not any("sources in Gaia DR4" in w for w in ident.warnings)
+
+
+def test_no_probable_dr4_match(rcfg):
+    ident = resolve(parse_target("Gaia DR3 33"), dr4_sky(SPLIT[1:]), rcfg)
+    assert ident.gaia_dr4_id is None and ident.position.source == "gaia_dr3"
+    assert ("Gaia DR4 has no probable match for Gaia DR3 33; the nearest DR4 source is "
+            "Gaia DR4 45 at 0.45″.") in ident.warnings
+
+
+def test_dr4_input(rcfg):
+    ident = resolve(parse_target("Gaia DR4 44"), dr4_sky(SPLIT), rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id, ident.resolved_via) == ("44", "33", "gaia_dr4")
+    assert ident.position.source == "gaia_dr4"
+
+
+def test_dr4_input_gives_the_split_warning(rcfg):
+    ident = resolve(parse_target("Gaia DR4 44"), dr4_sky(SPLIT), rcfg)
+    assert ("Gaia DR3 33 is 2 sources in Gaia DR4: the target is Gaia DR4 44; "
+            "Gaia DR4 45 lies 0.45″ away (ΔG 3.3).") in ident.warnings
+
+
+def test_dr4_input_whose_dr3_row_lists_other_sources_only(rcfg):
+    """DR4 44 has no probable DR3 match, so the DR3 source near it is not used, and no split
+    warning is given (until the final review, the DR3 cone gave it DR3 33 without any check)."""
+    sky = FakeLookup(simbad_objects=[simbad_obj("Gaia DR4 44", ids=["Gaia DR3 33"])],
+                     gaia_rows={"33": gaia_row("33")},
+                     gaia_dr4_rows={"44": gaia_dr4_row("44")},
+                     dr4_neighbourhood=[dr4_nb("45", "33", 452.0, 3.33, True),
+                                        dr4_nb("46", "33", 900.0, 4.0, False)])
+    ident = resolve(parse_target("Gaia DR4 44"), sky, rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", None)
+    assert not any("sources in Gaia DR4" in w for w in ident.warnings)
+
+
+def test_dr4_input_without_dr3(rcfg):
+    sky = FakeLookup(gaia_dr4_rows={"44": gaia_dr4_row("44")})
+    ident = resolve(parse_target("Gaia DR4 44"), sky, rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", None)
+    assert ident.main_name == "Gaia DR4 44"
+
+
+def test_dr4_input_not_found_raises(rcfg):
+    with pytest.raises(ResolutionError) as err:
+        resolve(parse_target("Gaia DR4 99"), FakeLookup(), rcfg)
+    assert "Gaia DR4: no match" in err.value.tried
+
+
+def test_dr4_failure_keeps_dr3(rcfg):
+    sky = dr4_sky(SPLIT, errors={"gaia_dr4_from_dr3": RuntimeError("HTTP 503")})
+    ident = resolve(parse_target("Gaia DR3 33"), sky, rcfg)
+    assert ident.gaia_dr3_id == "33" and ident.gaia_dr4_id is None
+    assert ident.position.source == "gaia_dr3"
+    assert ident.warnings[0].startswith("Gaia archive unavailable.")
+    assert "Gaia DR4 could not be checked; this report uses Gaia DR3." in ident.warnings[0]
+
+
+def test_star_without_dr3_found_by_dr4_cone(rcfg):
+    sky = FakeLookup(simbad_objects=[simbad_obj("Bright", V=9.0)],
+                     gaia_dr4_rows={"44": gaia_dr4_row("44", g=9.5)})
+    ident = resolve(parse_target("Bright"), sky, rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("44", None)
+    assert ident.position.source == "gaia_dr4"
+
+
+def test_dr4_cone_rejects_a_mismatched_brightness(rcfg):
+    sky = FakeLookup(simbad_objects=[simbad_obj("Bright", V=2.0)],
+                     gaia_dr4_rows={"44": gaia_dr4_row("44", g=9.5)})
+    ident = resolve(parse_target("Bright"), sky, rcfg)
+    assert ident.gaia_dr4_id is None
+    assert any(w.startswith("Nearest Gaia DR4 source within 5″ has G = 9.5") for w in ident.warnings)
+
+
+def test_close_pair_uses_dr4(rcfg):
+    sky = FakeLookup(gaia_rows={"33": gaia_row("33")},
+                     gaia_dr4_rows={"44": gaia_dr4_row("44"),
+                                    "46": gaia_dr4_row("46", RA, DEC + 1 / 3600, g=11.0)},
+                     dr4_neighbourhood=[dr4_nb("44", "33", 1.0, 0.0, True)])
+    ident = resolve(parse_target("Gaia DR3 33"), sky, rcfg)
+    assert "2 Gaia DR4 sources lie within 2″ with ΔG < 3; the match may be ambiguous." in ident.warnings
+
+
+def test_dr4_input_of_a_split_secondary_gets_no_dr3_id(rcfg):
+    """Gaia DR4 45 is not DR3 33's probable match: the DR3 cone must not hand it DR3 33."""
+    ident = resolve(parse_target("Gaia DR4 45"), dr4_sky(SPLIT), rcfg)
+    assert (ident.gaia_dr4_id, ident.gaia_dr3_id) == ("45", None)
+    assert ident.main_name == "Gaia DR4 45"
+    assert not any("sources in Gaia DR4" in w for w in ident.warnings)
+    assert ("Gaia DR3 has no probable match for Gaia DR4 45; the nearest DR3 source is "
+            "Gaia DR3 33 at 0.45″.") in ident.warnings
+

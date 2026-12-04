@@ -1,0 +1,39 @@
+{
+ "classifier": [
+  {
+   "classifier_best_class_name": "",
+   "classifier_best_class_prob": null,
+   "classifier_name": "Ovr"
+  }
+ ],
+ "flares": [],
+ "periods": {
+  "rotation_modulation": [
+   {
+    "best_rotation_period": 1.2019042668034894
+   }
+  ],
+  "short_timescale": [
+   {
+    "frequency": 11.17238712310791
+   }
+  ]
+ },
+ "summary": {
+  "in_vari_cepheid": false,
+  "in_vari_classifier_result": true,
+  "in_vari_compact_companion": false,
+  "in_vari_eclipsing_binary": false,
+  "in_vari_flaring_star": false,
+  "in_vari_long_period_variable": false,
+  "in_vari_planetary_transit": false,
+  "in_vari_rotation_modulation": true,
+  "in_vari_rrlyrae": false,
+  "in_vari_short_timescale": true,
+  "num_selected_g_fov": 102,
+  "range_mag_g_fov": 0.1951848566532135,
+  "source_id": "4308402061113427584",
+  "std_dev_mag_g_fov": 0.03658125549554825,
+  "time_duration_g_fov": 1896.056640625
+ }
+}

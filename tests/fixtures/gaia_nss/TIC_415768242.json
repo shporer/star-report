@@ -1,0 +1,20 @@
+{
+ "gaia_exoplanet_candidates": [],
+ "nss_acceleration_astro": [],
+ "nss_masses": [],
+ "nss_non_linear_spectro": [],
+ "nss_resolved_pair": [
+  {
+   "parallax": 2.277268849427995,
+   "parallax_error": 0.1302846521139145,
+   "position_angle": 77.06456800553259,
+   "separation": 451.2583312988281,
+   "separation_au": 198.15768674954774,
+   "solution_type": "ResolvedPairLinear",
+   "source_id": 2723701068932330496,
+   "source_id_secondary": 2723701068932330368
+  }
+ ],
+ "nss_two_body_orbit": [],
+ "rvs_two_body_orbit": []
+}

@@ -1,3 +1,28 @@
 {
- "summary": null
+ "classifier": [],
+ "flares": [],
+ "periods": {
+  "rotation_modulation": [
+   {
+    "best_rotation_period": 0.0
+   }
+  ]
+ },
+ "summary": {
+  "in_vari_cepheid": false,
+  "in_vari_classifier_result": false,
+  "in_vari_compact_companion": false,
+  "in_vari_eclipsing_binary": false,
+  "in_vari_flaring_star": false,
+  "in_vari_long_period_variable": false,
+  "in_vari_planetary_transit": false,
+  "in_vari_rotation_modulation": true,
+  "in_vari_rrlyrae": false,
+  "in_vari_short_timescale": false,
+  "num_selected_g_fov": 81,
+  "range_mag_g_fov": 0.008414365351200104,
+  "source_id": "2132155017099178624",
+  "std_dev_mag_g_fov": 0.0011480770772323012,
+  "time_duration_g_fov": 1889.7774658203125
+ }
 }

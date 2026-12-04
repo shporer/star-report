@@ -9,12 +9,21 @@ sit on top of the data.
 
 ## What a report contains
 
-- Identity: the resolved Gaia DR3, TIC and SIMBAD identifiers and the cross-match used.
-- Parameters from several catalogs side by side, with disagreements and quality flags (RUWE,
-  contamination) highlighted.
+- Identity: the resolved Gaia DR4, Gaia DR3, TIC and SIMBAD identifiers and the cross-match used.
+  A warning says when one Gaia DR3 source is two sources in DR4.
+- Parameters from Gaia DR4, Gaia DR3, the TIC and SIMBAD side by side, with disagreements and
+  quality flags (RUWE per Gaia release, contamination) highlighted.
 - Planets, TOIs and community TOIs (CTOIs): NASA Exoplanet Archive and ExoFOP.
-- Companions: Gaia neighbors; Gaia DR3 non-single-star orbits, astrometric accelerations and RV
-  trends; WDS, SB9, VSX, and the El-Badry wide-binary catalog.
+- Companions: Gaia DR4 neighbors (at DR4's epoch, 2017.5); Gaia DR4 non-single-star orbits,
+  astrometric accelerations, RV trends, resolved pairs, RVS orbits, companion masses and exoplanet
+  candidates; WDS, SB9, and the El-Badry wide-binary catalog.
+- Variability: Gaia DR4 variability classes, periods and flares, and a "Gaia DR4 variability"
+  block with the photometric, RV and astrometric epoch statistics; VSX. Flags, with thresholds in
+  `flags:`: RV scatter at least `gaia_rv_scatter_ratio_max` (3) times the errors over at least
+  `gaia_rv_min_epochs` (10) epochs; a G-band or astrometric signal that follows Gaia's scan
+  direction with significance above `gaia_scanangle_sig_max` (10), the mark of light from a close
+  neighbor; a G-band period with false-alarm probability below `gaia_period_fap_max` (0.1%), which
+  is also marked on the TESS periodogram with the Gaia class periods.
 - Observation inventory: MAST, TESS sector pointing, ESO, Keck KOA, HARPS RV bank, APOGEE, LAMOST.
 - Plots: color-magnitude diagram on a Gaia background, TESS light curve and periodogram, a
   phase-folded light curve when a period is significant (false-alarm probability < 0.1%) and recurs
@@ -82,7 +91,7 @@ star-report --from-file targets.txt --no-open
 
 | Option | Effect |
 |---|---|
-| `TARGET ...` | star name, ID (`HD 209458`, `TIC 420814525`, `TOI-700`) or coordinates |
+| `TARGET ...` | star name, ID (`HD 209458`, `TIC 420814525`, `TOI-700`, `Gaia DR4 2723701068932330496`) or coordinates |
 | `--from-file PATH` | read targets from a file |
 | `--out DIR` | output directory (default: `output.dir`, `reports`) |
 | `--no-llm` | skip the LLM-written sections |
@@ -151,7 +160,12 @@ invalid value is a configuration error (exit code 2).
   VizieR, and the Gaia sources try the archive once and use results already in the cache. Without
   a Gaia DR3 row, the color-magnitude diagram places the star from the Gaia DR2 magnitudes and
   parallax in the TIC, drawn as an open star and labelled as such. Run the star again once the
-  archive is back; `data.json` marks the ID with `identity.gaia_dr3_unconfirmed`.
+  archive is back; `data.json` marks the ID with `identity.gaia_dr3_unconfirmed`. Gaia DR4 lives
+  in the same archive: when the DR4 match cannot be made, the report keeps the DR3 identity, says
+  DR4 could not be checked, and skips the DR4 sources.
+- Gaia DR4 epoch data (light curves, RV and astrometric time series) are summarized from the
+  archive's statistics tables but not plotted: its DataLink service answered HTTP 500 on
+  2026-12-03.
 - ADS: the search API does not accept the `object:` field, so the name is first translated through
   ADS's `/v1/objects/query` endpoint and then searched with `doctype:(article OR eprint)`. If the
   translation fails, it searches for the exact phrase in abstracts. Each star gets two search
@@ -175,7 +189,8 @@ invalid value is a configuration error (exit code 2).
 - The CMD background (50,000 Gaia DR3 stars within 100 pc) ships with the package in
   `src/star_report/data/cmd_background.csv.gz` (230 kB), so the diagram needs no network.
   `python scripts/make_cmd_background.py` rebuilds it from the Gaia archive; Gaia DR3 is a fixed
-  release and the query is deterministic, so this is needed only if the query changes.
+  release and the query is deterministic, so this is needed only if the query changes. It stays
+  DR3 for now: the archive aborted the DR4 rebuild twice on 2026-12-03 (see `plots/cmd.py`).
 
 ## Claude Code backend (no API key)
 

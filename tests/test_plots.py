@@ -127,36 +127,113 @@ def _gaia_core(report, **update):
     return report.model_copy(update={"results": results})
 
 
-def test_cmd_plotter_places_the_star_from_the_tic_without_gaia_dr3(tmp_path, monkeypatch):
-    report = _gaia_core(make_report("TOI-700"), status="error", data=None)
-    (args, kw), note = _cmd_calls(monkeypatch, report, tmp_path)
+def _no_gaia(report):
+    report = _gaia_core(report, status="error", data=None)
+    results = dict(report.results)
+    results["gaia_core_dr3"] = results["gaia_core_dr3"].model_copy(
+        update={"status": "error", "data": None})
+    return report.model_copy(update={"results": results})
+
+
+def test_cmd_plotter_places_the_star_from_the_tic_without_gaia(tmp_path, monkeypatch):
+    (args, kw), note = _cmd_calls(monkeypatch, _no_gaia(make_report("TOI-700")), tmp_path)
     assert args[1] == pytest.approx((2.3904, 9.5989), abs=1e-3) and kw.get("from_tic") is True
-    assert "TIC v8.2" in note and "Gaia DR2" in note
+    assert "TIC v8.2" in note and "Gaia DR2" in note and "no Gaia DR4 or DR3 data" in note
 
 
-def test_cmd_plotter_prefers_the_gaia_dr3_row(tmp_path, monkeypatch):
-    (args, kw), note = _cmd_calls(monkeypatch, make_report("TOI-700"), tmp_path)
-    assert args[1] is not None and not kw.get("from_tic") and note is None
+def test_cmd_plotter_prefers_the_gaia_dr4_row(tmp_path, monkeypatch):
+    report = make_report("TOI-700")
+    (args, kw), note = _cmd_calls(monkeypatch, report, tmp_path)
+    assert args[1] == cmd.target_point(report.results) and not kw.get("from_tic") and note is None
 
 
-def test_cmd_plotter_does_not_override_a_gaia_dr3_row_without_parallax(tmp_path, monkeypatch):
+def test_cmd_falls_back_to_dr3(tmp_path, monkeypatch):
     base = make_report("TOI-700")
     report = _gaia_core(base, data={**base.results["gaia_core"].data, "parallax": None})
-    (args, kw), note = _cmd_calls(monkeypatch, report, tmp_path)
+    results = dict(report.results)
+    results["gaia_core_dr3"] = results["gaia_core_dr3"].model_copy(
+        update={"data": {"parallax": 5.0, "phot_g_mean_mag": 10.0, "bp_rp": 0.8}})
+    (args, kw), note = _cmd_calls(monkeypatch, report.model_copy(update={"results": results}),
+                                  tmp_path)
+    assert args[1] == pytest.approx((0.8, 3.4949), abs=1e-4) and note == cmd.DR3_NOTE
+    assert note == ("The target is placed from its Gaia DR3 values, because this report has no "
+                    "Gaia DR4 parallax for it. The background is Gaia DR3.")
+
+
+def test_cmd_plotter_does_not_override_gaia_rows_without_parallax(tmp_path, monkeypatch):
+    base = make_report("TOI-700")
+    report = _gaia_core(base, data={**base.results["gaia_core"].data, "parallax": None})
+    results = dict(report.results)
+    results["gaia_core_dr3"] = results["gaia_core_dr3"].model_copy(update={"status": "error",
+                                                                           "data": None})
+    (args, kw), note = _cmd_calls(monkeypatch, report.model_copy(update={"results": results}),
+                                  tmp_path)
     assert args[1] is None and not kw.get("from_tic")
     assert note == "No Gaia parallax for the target; only the background is shown."
 
 
 def test_cmd_plotter_says_why_when_nothing_places_the_star(tmp_path, monkeypatch):
-    report = _gaia_core(make_report("TOI-700"), status="error", data=None)
+    report = _no_gaia(make_report("TOI-700"))
     results = dict(report.results)
     results["tic"] = results["tic"].model_copy(update={"status": "error", "data": None})
     (args, kw), note = _cmd_calls(monkeypatch, report.model_copy(update={"results": results}),
                                   tmp_path)
     assert args[1] is None and "Gaia parallax" not in note
-    assert note == ("No Gaia DR3 data for the target in this report, and no Gaia DR2 values in "
-                    "the TIC to place it; only the background is shown.")
-    assert kw.get("empty_title") == "Target not placed: no Gaia DR3 or TIC values"
+    assert note == ("No Gaia DR4 or DR3 data for the target in this report, and no Gaia DR2 "
+                    "values in the TIC to place it; only the background is shown.")
+    assert kw.get("empty_title") == "Target not placed: no Gaia or TIC values"
+
+
+def test_background_is_dr3_until_rebuilt():
+    # the DR4 rebuild was aborted by the archive twice on 2026-12-03: the bundled file is DR3,
+    # so the query, label and notes say DR3
+    assert "FROM gaiadr3.gaia_source" in cmd.BACKGROUND_ADQL
+    assert cmd.BACKGROUND_LABEL == "Gaia DR3 stars within 100 pc"
+    assert cmd.TIC_NOTE.endswith("The background is Gaia DR3; DR2 and DR3 magnitudes can differ "
+                                 "by a few hundredths of a magnitude.")
+    assert len(cmd.load_background()) == 50000
+
+
+def _with_rotation(report):
+    results = dict(report.results)
+    results["gaia_vari"] = SourceResult(source="gaia_vari", status="ok", data={
+        "periods": [{"type": "rotation_modulation", "period_d": 1.202}]})
+    return report.model_copy(update={"results": results})
+
+
+def test_period_marks_include_gaia(tmp_path):
+    from star_report.sources.exoplanet_archive import known_periods
+
+    report = _with_rotation(make_report())
+    marks = lightcurve.period_marks(report, load_config(cwd=tmp_path))
+    known = known_periods(report.results)
+    assert known and marks[:len(known)] == known
+    assert ("Gaia DR4 rotation_modulation", 1.202) in marks
+
+
+def test_plot_stage_marks_gaia_periods(tmp_path, monkeypatch):
+    got = []
+    monkeypatch.setattr(lightcurve, "fetch_lightcurves", lambda ident, cfg: ([_sector(1, 2.3)], None))
+    monkeypatch.setattr(lightcurve, "plot_lightcurves",
+                        lambda curves, marks, cfg, path: got.append(marks) or path)
+    lightcurve.plot_stage(_with_rotation(make_report()), tmp_path / "lc.png",
+                          load_config(cwd=tmp_path))
+    assert ("Gaia DR4 rotation_modulation", 1.202) in got[0]
+
+
+def test_sky_plotter_drops_the_dr4_target(tmp_path, monkeypatch):
+    """Barnard's star has different DR3 and DR4 IDs; the DR4 cone's target row is not a neighbor."""
+    from star_report.plots import sky
+
+    got = {}
+    monkeypatch.setattr(sky, "fetch_cutout", lambda *a: (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setattr(sky, "plot_sky",
+                        lambda image, wcs, target, nb, *a: got.update(nb=nb) or a[-1])
+    report = make_report("Barnards_star")
+    plots._plot_sky(report, tmp_path / "sky.png", load_config(cwd=tmp_path), None, None)
+    assert report.identity.gaia_dr4_id != report.identity.gaia_dr3_id
+    assert all(n["source_id"] != report.identity.gaia_dr4_id for n in got["nb"])
+    assert sky.CAPTION.endswith("Neighbors at Gaia DR4 epoch 2017.5.")
 
 
 @pytest.mark.parametrize("kw", [{"from_tic": True}, {"empty_title": "Target not placed"}])
@@ -493,9 +570,9 @@ def test_sky_plotter_draws_no_image_chart_when_cutout_fails(tmp_path, monkeypatc
 
 
 def test_sky_plotter_marks_a_j2000_target_at_gaia_epoch(tmp_path, monkeypatch):
-    """Neighbors are drawn at 2016.0, so the target is too, whatever epoch the identity has."""
+    """Neighbors are drawn at 2017.5, so the target is too, whatever epoch the identity has."""
     from star_report.plots import sky
-    from star_report.coords import separation_arcsec
+    from star_report.coords import at_gaia_epoch, propagate, separation_arcsec
     from test_source_gaia import barnard_at_j2000
 
     ident, gaia_pos = barnard_at_j2000()
@@ -506,8 +583,8 @@ def test_sky_plotter_marks_a_j2000_target_at_gaia_epoch(tmp_path, monkeypatch):
     cfg = load_config(cwd=tmp_path)
     plots._plot_sky(report.model_copy(update={"identity": ident}), tmp_path / "a.png", cfg, None, None)
     plots._plot_sky(report, tmp_path / "b.png", cfg, None, None)
-    assert separation_arcsec(*targets[0], gaia_pos.ra, gaia_pos.dec) < 1.0  # was 166″ off
-    assert targets[1] == (gaia_pos.ra, gaia_pos.dec)
+    assert separation_arcsec(*targets[0], *propagate(gaia_pos, 2017.5)) < 1.0  # was 166″ off
+    assert targets[1] == at_gaia_epoch(gaia_pos)
 
 
 def test_select_neighbors_by_target_id():

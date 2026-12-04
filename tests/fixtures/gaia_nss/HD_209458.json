@@ -1,5 +1,18 @@
 {
+ "gaia_exoplanet_candidates": [
+  {
+   "gaia_candidate_id": "Gaia-TROI-00104",
+   "gaia_confirmed_id": "",
+   "known_system": "HD209458",
+   "origin": "Gaia DR3",
+   "solution_type": "DR3 planetary transit",
+   "source_id": 1779546757669063552
+  }
+ ],
  "nss_acceleration_astro": [],
+ "nss_masses": [],
  "nss_non_linear_spectro": [],
- "nss_two_body_orbit": []
+ "nss_resolved_pair": [],
+ "nss_two_body_orbit": [],
+ "rvs_two_body_orbit": []
 }

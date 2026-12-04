@@ -1,25 +1,34 @@
 {
  "classifier": [
   {
-   "best_class_name": "SOLAR_LIKE",
-   "best_class_score": 0.48129376769065857,
-   "classifier_name": "nTransits:5+"
+   "classifier_best_class_name": "SOLARLIKE",
+   "classifier_best_class_prob": 0.996708869934082,
+   "classifier_name": "Ovr"
   }
  ],
- "periods": {},
+ "flares": [],
+ "periods": {
+  "rotation_modulation": [
+   {
+    "best_rotation_period": 31.23978673319096
+   }
+  ]
+ },
  "summary": {
-  "in_vari_agn": false,
   "in_vari_cepheid": false,
-  "in_vari_classification_result": true,
+  "in_vari_classifier_result": true,
   "in_vari_compact_companion": false,
   "in_vari_eclipsing_binary": false,
+  "in_vari_flaring_star": false,
   "in_vari_long_period_variable": false,
-  "in_vari_microlensing": false,
-  "in_vari_ms_oscillator": false,
   "in_vari_planetary_transit": false,
-  "in_vari_rotation_modulation": false,
+  "in_vari_rotation_modulation": true,
   "in_vari_rrlyrae": false,
   "in_vari_short_timescale": false,
-  "source_id": "5284517766615850752"
+  "num_selected_g_fov": 103,
+  "range_mag_g_fov": 0.030919048935174942,
+  "source_id": "5284517766615850752",
+  "std_dev_mag_g_fov": 0.005781309679150581,
+  "time_duration_g_fov": 1987.8736572265625
  }
 }
