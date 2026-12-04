@@ -58,19 +58,31 @@ def test_names(main_id, display, slug):
     assert slugify(display) == slug
 
 
-def test_gaia_prefers_gspspec(cfg):
+def test_gaia_dr3_prefers_gspspec(cfg):
     gaia = {"ap": {"teff_gspspec": 5950.0, "teff_gspspec_lower": 5910.0,
                    "teff_gspspec_upper": 5990.0, "teff_gspphot": 6100.0,
                    "teff_gspphot_lower": 6090.0, "teff_gspphot_upper": 6110.0}}
+    rows = parameter_rows({"gaia_core_dr3": ok("gaia_core_dr3", gaia)}, cfg.parameters)
+    assert row(rows, "teff").cells["gaia_dr3"] == ParamCell(value=5950, err=40, note="GSP-Spec")
+
+
+@pytest.mark.parametrize("key", ["teff", "logg", "mh"])
+def test_gaia_dr4_prefers_gspphot(cfg, key):
+    """DR4's GSP-Spec (ap_rvs) reaches G ~ 14, where it is poor: TIC 415768242 has GSP-Spec
+    Teff 3966 ± 323 K against GSP-Phot 5038 K and TIC 4735 K."""
+    ap = {f"{key}_gspspec": 3966.0, f"{key}_gspspec_lower": 3643.0,
+          f"{key}_gspspec_upper": 4289.0, f"{key}_gspphot": 5038.0,
+          f"{key}_gspphot_lower": 5018.0, f"{key}_gspphot_upper": 5058.0}
+    rows = parameter_rows({"gaia_core": ok("gaia_core", {"ap": ap})}, cfg.parameters)
+    cell = row(rows, key).cells["gaia"]
+    assert (cell.value, cell.err, cell.note) == (5038, 20, "GSP-Phot")
+
+
+def test_gaia_dr4_falls_back_to_gspspec(cfg):
+    gaia = {"ap": {"teff_gspphot": None, "teff_gspspec": 5950.0,
+                   "teff_gspspec_lower": 5910.0, "teff_gspspec_upper": 5990.0}}
     rows = parameter_rows({"gaia_core": ok("gaia_core", gaia)}, cfg.parameters)
     assert row(rows, "teff").cells["gaia"] == ParamCell(value=5950, err=40, note="GSP-Spec")
-
-
-def test_gaia_falls_back_to_gspphot(cfg):
-    gaia = {"ap": {"teff_gspspec": None, "teff_gspphot": 6100.0,
-                   "teff_gspphot_lower": 6090.0, "teff_gspphot_upper": 6110.0}}
-    rows = parameter_rows({"gaia_core": ok("gaia_core", gaia)}, cfg.parameters)
-    assert row(rows, "teff").cells["gaia"] == ParamCell(value=6100, err=10, note="GSP-Phot")
 
 
 def test_distance_prefers_photogeo(cfg):

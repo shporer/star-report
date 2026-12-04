@@ -35,7 +35,7 @@ def test_fact_sheet_basics():
     assert "results" not in facts
     assert facts["name"] == "HD 209458"
     teff = next(p for p in facts["parameters"] if p["quantity"] == "Teff")
-    assert teff["values"]["gaia"] == "6159 ± 4 (GSP-Spec)"
+    assert teff["values"]["gaia"] == "6123 ± 2 (GSP-Phot)"  # DR4: GSP-Phot first
     assert teff["values"]["tic"] == "6052 ± 101"
     assert set(facts["inventory"]) == {"tess_observed", "tess_upcoming", "missions", "spectra",
                                        "exofop_followup"}

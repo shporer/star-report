@@ -67,7 +67,11 @@ _ROWS: list[tuple[str, str, str, int, list[tuple[str, str, str | None]],
     ("G", "G", "mag", 3, [("plain", "phot_g_mean_mag", None)], ("GAIAmag", None), None),
     ("Tmag", "T", "mag", 3, [], ("Tmag", "e_Tmag"), None),
 ]
+# DR4 puts GSP-Phot first: its GSP-Spec (ap_rvs) reaches G ~ 14, where it is poor (TIC 415768242:
+# GSP-Spec Teff 3966 ± 323 K, GSP-Phot 5038 K, TIC 4735 K). DR3 had GSP-Spec for bright stars only.
 _DR4_SPEC: dict[str, list[tuple[str, str, str | None]]] = {
+    **{key: [("ap", f"{key}_gspphot", "GSP-Phot"), ("ap", f"{key}_gspspec", "GSP-Spec")]
+       for key in ("teff", "logg", "mh")},
     "distance": [("ap", "distance_gspphot", "GSP-Phot")],
 }
 
