@@ -18,7 +18,7 @@ star-report/
 │   ├── config.yaml       Packaged defaults. All tunables.
 │   ├── cache.py          Per-group expiry cache (~/.cache/star-report).
 │   ├── models.py         Data classes.
-│   ├── coords.py, resolve.py   Target parsing and cross-matching to Gaia DR3 / TIC.
+│   ├── coords.py, resolve.py   Target parsing and cross-matching to Gaia DR3 / DR4 / TIC.
 │   ├── derive.py         Parameter comparison, disagreement and quality flags.
 │   ├── writer.py         Claude-written overview and literature summary.
 │   ├── sources/          One module per service, plus base.py and registry.py.
@@ -109,9 +109,9 @@ keys and is deep-merged over the defaults.
   `_gaia_outage_warning` replaces the generic W6 for Gaia (kept ID, position source, checks not
   run, archive error). The ID is labelled "(from SIMBAD, unconfirmed)" by `derive.gaia_dr3_label`
   and left out of the writer's identifiers. The neighbor cone and the sky-chart target use
-  `coords.at_gaia_epoch`, so a SIMBAD J2000 position is moved to 2016.0 (a Gaia one is used as is,
-  keeping cache keys). The CMD uses `cmd.tic_point` (TIC `gaiabp`, `gaiarp`, `GAIAmag`, `plx`,
-  only with `PARflag == "gaia2"`) when the report has no Gaia DR3 row; a DR3 row always decides.
+  `coords.at_gaia_epoch`, so a SIMBAD J2000 position is moved to 2017.5 (a Gaia DR4 one is used
+  as is, keeping cache keys). The CMD places the target from the DR4 row, else the DR3 row, else
+  `cmd.tic_point` (TIC `gaiabp`, `gaiarp`, `GAIAmag`, `plx`, only with `PARflag == "gaia2"`).
   The tic source's cache key includes a hash of `tic.COLUMNS`.
 - TESS light curves are downloaded with lightkurve's default quality mask plus
   `plots.lightcurve_exclude_quality_bits` (bit 30, QLP's own exclusion flag); Kepler and K2 keep
@@ -134,6 +134,18 @@ keys and is deep-merged over the defaults.
   "Planets" line, and `ctois` in the writer's fact sheet. That key is added only when a star has
   CTOIs, so other stars' fact sheets, and their cached LLM text, are unchanged. Before 2026-11-27
   the overview of CTOI TIC 410355638.01 said "no planets, TOIs or KOIs".
+- Since 2026-12-03 Gaia DR4 is the main Gaia catalog; `gaia_core_dr3` keeps DR3 as the comparison
+  column (Bailer-Jones distances, DR3 RUWE) and DR3 IDs stay where other services need them. The
+  resolver finds DR3 first (SIMBAD, the TIC's DR2 ID, the cone), then DR4 through
+  `gaiadr4.dr3_neighbourhood`, probable matches only; a DR3 source with more DR4 rows gets the
+  split warning (TIC 415768242: a 0.45″ pair). Without a DR3 match, a DR4 cone at 2017.5. DR4's
+  epoch is 2017.5, and DR4 renamed many columns (`solution_type`, `classifier_best_class_name`,
+  `model_phot_frequency`, `has_epoch_rvs` is a short, not a boolean), so each table has its own
+  column map. DR4 `gaia_source` has no `rv_chisq_pvalue` and `rv_renormalised_gof` was empty for
+  three of the four stars checked, so RV variability uses `vari_rad_vel_statistics`.
+  `flags.gaia_scanangle_sig_max` is 10, not 5: it rests on five stars (the pair scores 23 and 16,
+  single stars 1.5-3.8, Barnard's star 6.1 with no neighbor). DataLink, which serves DR4 epoch
+  data, answered HTTP 500 on 2026-12-03, so epoch data are not plotted.
 - On 2026-11-25 the Gaia archive was offline for DR4 preparation: every endpoint, TAP included,
   answered HTTP 200 with an HTML maintenance page, which pyvo reports as "DALFormatError:
   ValueError: 1:0: syntax error". Nothing is cached from such answers; rerun after the archive returns.
@@ -182,4 +194,6 @@ keys and is deep-merged over the defaults.
 - The CMD background (50k Gaia stars) ships in `src/star_report/data/cmd_background.csv.gz`, so
   the CMD makes no network call. Until 2026-11-11 it was downloaded on first use, which timed out
   for new users while the Gaia archive was slow. Rebuild it with `scripts/make_cmd_background.py`
-  (deterministic: the 2026-11-11 rebuild matched the earlier download row for row).
+  (deterministic: the 2026-11-11 rebuild matched the earlier download row for row). It is still
+  Gaia DR3: the DR4 rebuild's async job was aborted by the archive twice on
+  2026-12-03 (the DR3 query too). The module docstring of `plots/cmd.py` lists what to switch.
