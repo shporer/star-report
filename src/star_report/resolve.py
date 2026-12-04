@@ -365,6 +365,11 @@ def _simbad_position(record: dict) -> Position | None:
                     source="simbad")
 
 
+def _unflagged(rows) -> dict | None:
+    """Several TIC entries can share a DR2 ID; prefer one not flagged duplicate/artifact."""
+    return min(rows, key=lambda r: r.get("disposition") is not None, default=None)
+
+
 def _tic_position(row: dict) -> Position:
     return Position(ra=row["ra"], dec=row["dec"], epoch=_J2000, pmra=row.get("pmRA"),
                     pmdec=row.get("pmDEC"), source="tic")
@@ -724,12 +729,16 @@ class _Resolution:
         tic_id = _simbad_xid(self.simbad, "TIC")
         if tic_id:
             self.tic = self._ask("tic_by_id", tic=int(tic_id))
+        cone = None
         if self.tic is None and self.dr2:
-            # several TIC entries can share a DR2 ID; prefer one not flagged duplicate/artifact
-            rows = self._ask("tic_by_gaia_dr2", dr2_id=self.dr2)
-            self.tic = min(rows, key=lambda r: r.get("disposition") is not None, default=None)
+            # A cone first: MAST's TIC query by GAIA column took 140 s on 2026-12-04, past the
+            # lookup timeout, while the cone answered in 0.2 s.
+            cone = self._cone_here("tic_cone", _J2000)
+            self.tic = _unflagged(r for r in cone if str(r.get("GAIA")) == self.dr2)
+            if self.tic is None:
+                self.tic = _unflagged(self._ask("tic_by_gaia_dr2", dr2_id=self.dr2))
         if self.tic is None:
-            self.tic = self._positional_tic()
+            self.tic = self._positional_tic(cone)
 
     # The positional fallbacks run mostly for stars Gaia DR3 lacks, typically very bright ones,
     # whose nearest catalog source is often a companion. So the nearest source is used only if
@@ -751,9 +760,11 @@ class _Resolution:
                              f"inconsistent with {band} = {m:.1f}; no Gaia match used.")
         return None
 
-    def _positional_tic(self) -> dict | None:
-        """The nearest TIC entry, unless its Tmag disagrees with Gaia or SIMBAD."""
-        rows = self._cone_here("tic_cone", _J2000)
+    def _positional_tic(self, rows: list[dict] | None = None) -> dict | None:
+        """The nearest TIC entry, unless its Tmag disagrees with Gaia or SIMBAD. `rows`: a cone
+        already asked for."""
+        if rows is None:
+            rows = self._cone_here("tic_cone", _J2000)
         if not rows:
             return None
         t = rows[0].get("Tmag")
